@@ -14,16 +14,11 @@ command reportDigiSpot
 command seatClear
 command seatPrivate
 command sendCW
-command setAGC
 command setAntenna
-command setAttenuator
-command setAutoNotch
-command setBand
 command setBreakIn
 command setCWMacros
 command setCWSpeed
 command setCompLevel
-command setCompressor
 command setContestKeyer
 command setDigiActive
 command setDtcsCode
@@ -34,12 +29,7 @@ command setFilterWidth
 command setFreeDV
 command setFreeDVMonitor
 command setFreeDVTxGain
-command setMonitor
 command setMonitorGain
-command setNoiseBlanker
-command setNoiseReduction
-command setPower
-command setPreamp
 command setReporter
 command setScopeEdges
 command setScopeMode
@@ -50,7 +40,6 @@ command setStationCallsign
 command setToneFreq
 command setToneMode
 command setTsqlFreq
-command setTuner
 command setTxBandwidth
 command setTxMeter
 command stopCW

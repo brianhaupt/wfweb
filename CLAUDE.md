@@ -1143,8 +1143,8 @@ Escape unkeys. index.html is not changed by it.
   `tests/test_a11y_parity.py` fails on a message or command that is in neither.
 - When a message's fields change, change the matching case in `accessible.js`
   (same `case` names as `handleMessage()`).
-- Nothing on that page may key the radio but the Transmit button and
-  `Alt+Shift+T`.
+- Nothing on that page may key the radio but the Transmit button,
+  `Alt+Shift+T` and the tuner's Start a tune button.
 
 ### Touch operating controls (#144)
 Phones and touch tablets only, gated on `(pointer: coarse)` in CSS and

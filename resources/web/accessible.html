@@ -170,6 +170,47 @@ kbd { font: inherit; font-weight: 700; }
     <div class="field"><label for="micGain">Mic gain</label><input type="range" id="micGain" data-cmd="setMicGain" min="0" max="100" step="1" value="50"></div>
 </section>
 
+<section aria-labelledby="bandHead">
+    <h2 id="bandHead">Band</h2>
+    <form id="bandForm" class="field">
+        <label for="bandSel">Band</label>
+        <select id="bandSel" aria-describedby="bandHelp"></select>
+        <button type="submit" id="bandGoBtn">Go to band</button>
+    </form>
+    <p id="bandHelp" class="note">Choose a band, then Go to band. The radio returns to where you last were on that band. Going to the band you are on steps through its three memories, like the radio's band key.</p>
+</section>
+
+<section aria-labelledby="rxSetHead">
+    <h2 id="rxSetHead">Receive settings</h2>
+    <div class="field" id="preampField" hidden><label for="preampSel">Preamp</label><select id="preampSel"></select></div>
+    <div class="field" id="attField" hidden><label for="attSel">Attenuator</label><select id="attSel"></select></div>
+    <div class="field" id="agcField" hidden><label for="agcSel">AGC</label><select id="agcSel"></select></div>
+    <div class="row"><input type="checkbox" id="nbChk" data-cmd="setNoiseBlanker" data-name="Noise blanker"><label for="nbChk">Noise blanker</label></div>
+    <div class="row"><input type="checkbox" id="nrChk" data-cmd="setNoiseReduction" data-name="Noise reduction"><label for="nrChk">Noise reduction</label></div>
+    <div class="row"><input type="checkbox" id="anfChk" data-cmd="setAutoNotch" data-name="Auto notch"><label for="anfChk">Auto notch</label></div>
+</section>
+
+<section aria-labelledby="txSetHead">
+    <h2 id="txSetHead">Transmit settings</h2>
+    <div class="row" id="compRow" hidden><input type="checkbox" id="compChk" data-cmd="setCompressor" data-name="Speech compressor"><label for="compChk">Speech compressor</label></div>
+    <div class="row"><input type="checkbox" id="monChk" data-cmd="setMonitor" data-name="Monitor"><label for="monChk">Monitor (hear your own transmit audio)</label></div>
+    <div id="tunerBox" hidden>
+        <div class="row"><input type="checkbox" id="tunerChk"><label for="tunerChk">Antenna tuner</label></div>
+        <div class="row"><button type="button" id="tuneAtuBtn" aria-describedby="tuneAtuHelp">Start a tune</button></div>
+        <p id="tuneAtuHelp" class="note">Start a tune transmits a carrier for a few seconds while the tuner matches the antenna.</p>
+    </div>
+</section>
+
+<section id="powerSection" aria-labelledby="powerHead" hidden>
+    <h2 id="powerHead">Radio power</h2>
+    <p id="powerText"></p>
+    <div class="row"><button type="button" id="powerBtn">Turn the radio off</button></div>
+    <div class="row" id="powerConfirm" hidden>
+        <button type="button" id="powerYesBtn">Yes, turn the radio off</button>
+        <button type="button" id="powerNoBtn">Cancel</button>
+    </div>
+</section>
+
 <section aria-labelledby="meterHead">
     <h2 id="meterHead">Meters</h2>
     <p id="meterText">No reading yet</p>
@@ -217,6 +258,7 @@ kbd { font: inherit; font-weight: 700; }
         <dt><kbd>Alt+Shift+F</kbd></dt><dd>Say the frequency, mode and VFO</dd>
         <dt><kbd>Alt+Shift+S</kbd></dt><dd>Say the S-meter, or power and SWR while transmitting</dd>
         <dt><kbd>Alt+Shift+G</kbd></dt><dd>Go to the frequency box</dd>
+        <dt><kbd>Alt+Shift+B</kbd></dt><dd>Go to the band list</dd>
         <dt><kbd>Alt+Shift+Up arrow</kbd></dt><dd>Tune up one step</dd>
         <dt><kbd>Alt+Shift+Down arrow</kbd></dt><dd>Tune down one step</dd>
         <dt><kbd>Alt+Shift+T</kbd></dt><dd>Transmit, or back to receive</dd>

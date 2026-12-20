@@ -22,6 +22,10 @@ audio. Nothing in the standard page changes for sighted operators.
 | Transmit | One button: press to transmit, again to receive. Escape always unkeys. 3 minutes at most, as on the standard page |
 | Audio | Receive audio and microphone on and off, volume in this browser |
 | Levels | AF gain, RF gain, squelch, RF power, mic gain, in percent |
+| Band | The radio's bands in a list with their edges (`20m (14 to 14.350 MHz)`), Go to band: the band's last frequency, mode and filter from the radio's band memory, the band you are on steps through its three memories (the BAND picker's rule) |
+| Receive settings | Preamp, attenuator (one or the other, as on the radio) and AGC as lists of the radio's own settings, shown only on radios that have them; noise blanker, noise reduction and auto notch as checkboxes |
+| Transmit settings | Speech compressor and monitor checkboxes; on radios with an antenna tuner, a tuner checkbox and a Start a tune button |
+| Radio power | Turn the radio on or off, on radios that can be; turning off asks first |
 | Meters | S-meter in S units (`S7`, `S9 plus 20 dB`); power in watts and SWR while transmitting, read on request |
 
 Spoken by themselves (an option turns each off): the frequency where tuning
@@ -39,6 +43,7 @@ chords and work anywhere on the page, also in a text box:
 | `Alt+Shift+F` | Say the frequency, mode and VFO |
 | `Alt+Shift+S` | Say the S-meter, or power and SWR while transmitting |
 | `Alt+Shift+G` | Go to the frequency box |
+| `Alt+Shift+B` | Go to the band list |
 | `Alt+Shift+Up` / `Down` | Tune one step |
 | `Alt+Shift+T` | Transmit, or back to receive |
 | `Escape` | Back to receive |
@@ -50,10 +55,10 @@ standard page; a focused button or list behaves as the screen reader expects.
 
 The standard page's other features: FT8/FT4, JS8, CW keyer and decoder,
 RTTY, SSTV, packet, FreeDV and RADE, the contest keyer, memories, the
-logbook, band stacking, the scope, DSP (NB, NR, notch, AGC), preamp and
-attenuator, antenna, tuner, repeater tones and offset, filter width and PBT,
-compressor and monitor, recording, the station settings, Shared Station first-time setup and
-administration. The Standalone (browser-only) build has no accessible page
+logbook, the scope, antenna selection, repeater tones and offset, filter
+width, PBT and shape, the compressor level, monitor level and transmit
+bandwidth, recording, the station settings, Shared Station first-time setup
+and administration. The Standalone (browser-only) build has no accessible page
 yet either.
 
 `tests/a11y_parity_gaps.txt` is the exact list, kept by the parity check below.
@@ -68,8 +73,10 @@ yet either.
    polite for news, urgent (`announce(text, true)`) only for transmit state
    and errors. Anything that updates many times a second (meters, the knob)
    is debounced or read on request.
-4. **Nothing transmits by accident.** Keying is the Transmit button or
-   `Alt+Shift+T`. Escape always unkeys. No plain key does anything.
+4. **Nothing transmits by accident.** Keying is the Transmit button,
+   `Alt+Shift+T`, or Start a tune (the tuner's few seconds of carrier, which
+   its button and description say). Escape always unkeys. No plain key does
+   anything.
 5. **Same protocol as index.html.** The page sends the same commands and
    reads the same messages. When a handler here follows one in index.html,
    the comment names it.

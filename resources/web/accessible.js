@@ -185,6 +185,7 @@
         if (msg.audioAvailable) { S.audioAvailable = true; S.audioRate = msg.audioSampleRate || 48000; }
         if (msg.txAudioAvailable !== undefined) S.txAudioAvailable = !!msg.txAudioAvailable;
         renderAudio();
+        applyRigCaps(msg);
     }
 
     function applyVfo(msg) {
@@ -232,6 +233,7 @@
                 if (S.powerOn !== !!msg.powerState) announce(msg.powerState ? 'Radio is on' : 'Radio is off');
                 S.powerOn = !!msg.powerState;
                 renderConnection();
+                renderPower();
             }
             break;
         case 'meters':
@@ -294,6 +296,7 @@
             if (msg[k] !== undefined) setLevel(k, msg[k]);
         });
         applyMeters(msg);
+        applyRigSettings(msg);
     }
 
     function applyMeters(msg) {
@@ -724,6 +727,7 @@
         if (access.shared && access.user) t += ' Signed in as ' + access.user.name + '.';
         $('connText').textContent = t;
         $('rigName').textContent = S.name ? '- ' + S.name : (S.model ? '- ' + S.model : '');
+        renderPower();
         document.title = 'wfweb' + (S.name || S.model ? ' - ' + (S.name || S.model) : '') + ' - accessible page';
     }
 
@@ -953,6 +957,224 @@
     }
 
     // ------------------------------------------------------------------
+    // Band, receive and transmit settings, radio power (index.html's BAND
+    // picker and FUNC tiles: the same commands and status fields)
+    // ------------------------------------------------------------------
+    var R = {
+        bands: [], bsrReg: {}, bandLast: {}, preamps: [], atts: [], agcModes: [],
+        hasTuner: false, hasCompressor: false, hasPowerControl: false,
+        preamp: null, att: null, agc: null, tuner: null,
+        toggles: { nbChk: null, nrChk: null, anfChk: null, compChk: null, monChk: null }
+    };
+    var TOGGLE_FIELD = { nbChk: 'nb', nrChk: 'nr', anfChk: 'autoNotch', compChk: 'compressor', monChk: 'monitor' };
+
+    function applyRigCaps(msg) {
+        if (msg.bands) {
+            R.bands = msg.bands.filter(function (b) { return b.end > b.start && b.name !== 'Gen'; })
+                .sort(function (a, b) { return a.start - b.start; });
+            renderBands();
+        }
+        if (msg.preamps) R.preamps = msg.preamps.slice();
+        if (msg.attenuators) R.atts = msg.attenuators.slice();
+        if (msg.hasAgc !== undefined) R.agcModes = (msg.hasAgc && msg.agcModes) ? msg.agcModes.slice() : [];
+        if (msg.hasTuner !== undefined) R.hasTuner = !!msg.hasTuner;
+        if (msg.hasCompressor !== undefined) R.hasCompressor = !!msg.hasCompressor;
+        if (msg.hasPowerControl !== undefined) R.hasPowerControl = !!msg.hasPowerControl;
+        renderRxSettings(); renderTxSettings(); renderPower();
+    }
+
+    // A change the operator did not make here (the knob, another browser,
+    // the rig refusing) is spoken; one made with the focused control is
+    // already spoken by the screen reader.
+    function sayChange(el, text) { if (document.activeElement !== el) announce(text); }
+
+    function applyRigSettings(msg) {
+        if (msg.preamp !== undefined) {
+            var hadP = R.preamp; R.preamp = msg.preamp; renderRxSettings();
+            if (hadP !== null && hadP !== R.preamp) sayChange($('preampSel'), 'Preamp ' + entryName(R.preamps, R.preamp));
+        }
+        if (msg.attenuator !== undefined) {
+            var hadA = R.att; R.att = msg.attenuator; renderRxSettings();
+            if (hadA !== null && hadA !== R.att) sayChange($('attSel'), 'Attenuator ' + entryName(R.atts, R.att));
+        }
+        if (msg.agc !== undefined) {
+            var hadG = R.agc; R.agc = msg.agc; renderRxSettings();
+            if (hadG !== null && hadG !== R.agc) sayChange($('agcSel'), 'AGC ' + entryName(R.agcModes, R.agc));
+        }
+        Object.keys(TOGGLE_FIELD).forEach(function (id) {
+            var f = TOGGLE_FIELD[id];
+            if (msg[f] === undefined) return;
+            var had = R.toggles[id], now = !!msg[f];
+            R.toggles[id] = now;
+            $(id).checked = now;
+            if (had !== null && had !== now) sayChange($(id), $(id).dataset.name + (now ? ' on' : ' off'));
+        });
+        // The server says hasTuner in updates too: a value proves the tuner,
+        // a read the rig keeps refusing (IC-705 without the AH-705) takes it away.
+        if (msg.hasTuner !== undefined && R.hasTuner !== !!msg.hasTuner) { R.hasTuner = !!msg.hasTuner; renderTxSettings(); }
+        if (msg.tuner !== undefined) {
+            var hadT = R.tuner; R.tuner = msg.tuner;
+            renderTxSettings();
+            if (hadT !== null && hadT !== R.tuner) {
+                if (R.tuner === 2) announce('Tuning');
+                else if (hadT === 2) announce('Tune finished, tuner ' + (R.tuner ? 'on' : 'off'));
+                else sayChange($('tunerChk'), 'Antenna tuner ' + (R.tuner ? 'on' : 'off'));
+            }
+        }
+        if (msg.frequency !== undefined || msg.vfoAFrequency !== undefined || msg.vfoBFrequency !== undefined) {
+            var here = bandOf(S.freq);
+            if (here) R.bandLast[here.num] = S.freq;
+            renderBandSelection();
+            renderRxSettings();
+        }
+    }
+
+    function entryName(list, num) {
+        for (var i = 0; i < list.length; i++) if (list[i].num === num) return list[i].name;
+        return String(num);
+    }
+    // Preamp and attenuator lists can depend on the band (IC-705 above 74.8 MHz).
+    function entriesHere(list) {
+        return list.filter(function (e) {
+            return !(e.minFreq && S.freq < e.minFreq) && !(e.maxFreq && S.freq >= e.maxFreq);
+        });
+    }
+    function fillSelect(sel, list, value, nameOf, force) {
+        var sig = list.map(function (e) { return e.num + ':' + e.name; }).join(',');
+        if (sel.dataset.sig !== sig) {
+            sel.innerHTML = '';
+            list.forEach(function (e) {
+                var o = document.createElement('option');
+                o.value = String(e.num); o.textContent = nameOf ? nameOf(e) : e.name;
+                sel.appendChild(o);
+            });
+            sel.dataset.sig = sig;
+        }
+        if (value !== null && (force || document.activeElement !== sel)) sel.value = String(value);
+    }
+
+    // ---- Band
+    function bandOf(hz) {
+        for (var i = 0; i < R.bands.length; i++) if (hz >= R.bands[i].start && hz < R.bands[i].end) return R.bands[i];
+        return null;
+    }
+    function bandLabel(b) {
+        return b.name + ' (' + formatFreq(b.start).replace(' MHz', '') + ' to ' + formatFreq(b.end) + ')';
+    }
+    function renderBands() {
+        var sel = $('bandSel');
+        sel.innerHTML = '';
+        R.bands.forEach(function (b) {
+            var o = document.createElement('option');
+            o.value = String(b.num); o.textContent = bandLabel(b);
+            sel.appendChild(o);
+        });
+        $('bandGoBtn').disabled = !R.bands.length;
+        renderBandSelection();
+    }
+    function renderBandSelection() {
+        var sel = $('bandSel');
+        if (document.activeElement === sel || document.activeElement === $('bandGoBtn')) return;
+        var b = bandOf(S.freq);
+        if (b) sel.value = String(b.num);
+    }
+    $('bandForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var num = parseInt($('bandSel').value, 10), band = null;
+        R.bands.forEach(function (b) { if (b.num === num) band = b; });
+        if (!band) return;
+        if (band.bsr) {
+            // The rig's band stacking register, as its BAND key: the band's
+            // last frequency, mode and filter; the band you are on steps to
+            // its next register. `save` stores where you are leaving first.
+            var cur = bandOf(S.freq);
+            var reg = (cur === band) ? (R.bsrReg[band.num] || 1) % 3 + 1 : (R.bsrReg[band.num] || 1);
+            var msg = { cmd: 'setBand', bsr: band.bsr, reg: reg };
+            if (cur && cur.bsr) msg.save = { bsr: cur.bsr, reg: R.bsrReg[cur.num] || 1 };
+            if (send(msg) !== false) R.bsrReg[band.num] = reg;
+        } else {
+            send({ cmd: 'setFrequency', value: Math.max(band.start, Math.min(band.end - 1, R.bandLast[band.num] || band.start)) });
+        }
+    });
+
+    // ---- Receive settings
+    // force: put a refused choice back even in the focused list.
+    function renderRxSettings(force) {
+        var pres = entriesHere(R.preamps), atts = entriesHere(R.atts);
+        $('preampField').hidden = pres.length < 2;
+        $('attField').hidden = atts.length < 2;
+        $('agcField').hidden = !R.agcModes.length;
+        fillSelect($('preampSel'), pres, R.preamp, function (e) { return e.num ? e.name : 'Off'; }, force);
+        fillSelect($('attSel'), atts, R.att, function (e) { return e.num ? e.name : 'Off'; }, force);
+        fillSelect($('agcSel'), R.agcModes, R.agc, null, force);
+    }
+    // Preamp and attenuator are one or the other, as on the radio.
+    $('preampSel').addEventListener('change', function () {
+        var v = parseInt($('preampSel').value, 10);
+        if (v === R.preamp) return;
+        if (v > 0 && R.att > 0 && send({ cmd: 'setAttenuator', value: 0 }) === false) { renderRxSettings(true); return; }
+        if (send({ cmd: 'setPreamp', value: v }) === false) renderRxSettings(true);
+    });
+    $('attSel').addEventListener('change', function () {
+        var v = parseInt($('attSel').value, 10);
+        if (v === R.att) return;
+        if (v > 0 && R.preamp > 0 && send({ cmd: 'setPreamp', value: 0 }) === false) { renderRxSettings(true); return; }
+        if (send({ cmd: 'setAttenuator', value: v }) === false) renderRxSettings(true);
+    });
+    $('agcSel').addEventListener('change', function () {
+        var v = parseInt($('agcSel').value, 10);
+        if (v !== R.agc && send({ cmd: 'setAGC', value: v }) === false) renderRxSettings(true);
+    });
+    Object.keys(TOGGLE_FIELD).forEach(function (id) {
+        $(id).addEventListener('change', function () {
+            var want = $(id).checked;
+            if (send({ cmd: $(id).dataset.cmd, value: want }) === false) $(id).checked = !want;
+            // The rig echoes most of these; monitor it may not, so keep ours.
+            else if (id === 'monChk') R.toggles[id] = want;
+        });
+    });
+
+    // ---- Transmit settings
+    function renderTxSettings() {
+        $('compRow').hidden = !R.hasCompressor;
+        $('tunerBox').hidden = !R.hasTuner;
+        if (R.tuner !== null) $('tunerChk').checked = R.tuner > 0;
+        $('tuneAtuBtn').textContent = R.tuner === 2 ? 'Tuning' : 'Start a tune';
+    }
+    $('tunerChk').addEventListener('change', function () {
+        var want = $('tunerChk').checked;
+        if (send({ cmd: 'setTuner', value: want ? 1 : 0 }) === false) $('tunerChk').checked = !want;
+    });
+    $('tuneAtuBtn').addEventListener('click', function () {
+        if (send({ cmd: 'setTuner', value: 2 }) !== false) announce('Starting a tune');
+    });
+
+    // ---- Radio power
+    function renderPower() {
+        $('powerSection').hidden = !R.hasPowerControl || !S.rigUp;
+        $('powerText').textContent = S.powerOn ? 'The radio is on.' : 'The radio is off.';
+        $('powerBtn').textContent = S.powerOn ? 'Turn the radio off' : 'Turn the radio on';
+        if (!S.powerOn) $('powerConfirm').hidden = true;
+    }
+    $('powerBtn').addEventListener('click', function () {
+        if (!S.powerOn) {
+            if (send({ cmd: 'setPower', value: true }) !== false) announce('Turning the radio on. This can take a few seconds.');
+            return;
+        }
+        $('powerConfirm').hidden = false;
+        $('powerYesBtn').focus();
+    });
+    $('powerYesBtn').addEventListener('click', function () {
+        $('powerConfirm').hidden = true;
+        $('powerBtn').focus();
+        if (send({ cmd: 'setPower', value: false }) !== false) announce('Turning the radio off');
+    });
+    $('powerNoBtn').addEventListener('click', function () {
+        $('powerConfirm').hidden = true;
+        $('powerBtn').focus();
+    });
+
+    // ------------------------------------------------------------------
     // Keyboard: Alt+Shift chords, and Escape. Plain keys are left alone, so
     // screen reader browse keys and form controls work as everywhere else.
     // ------------------------------------------------------------------
@@ -967,6 +1189,7 @@
         if (k === 'KeyF') announce(formatFreq(S.freq) + ', ' + (S.mode || 'mode unknown') + ', ' + (S.vfo === 'MEM' ? 'memory' : 'VFO ' + S.vfo) + (S.split ? ', split' : ''));
         else if (k === 'KeyS') announce(meterSentence());
         else if (k === 'KeyG') $('freqInput').focus();
+        else if (k === 'KeyB') $('bandSel').focus();
         else if (k === 'KeyT') togglePtt();
         else if (k === 'ArrowUp') tune(1);
         else if (k === 'ArrowDown') tune(-1);
@@ -979,5 +1202,6 @@
     // ------------------------------------------------------------------
     $('freqHead').tabIndex = -1;
     renderModes(); renderFilters(); renderVfo(); renderTx(); renderAudio(); renderConnection();
+    renderBands(); renderRxSettings(); renderTxSettings(); renderPower();
     connect();
 })();
