@@ -1144,7 +1144,12 @@ Escape unkeys. index.html is not changed by it.
 - When a message's fields change, change the matching case in `accessible.js`
   (same `case` names as `handleMessage()`).
 - Nothing on that page may key the radio but the Transmit button,
-  `Alt+Shift+T` and the tuner's Start a tune button.
+  `Alt+Shift+T`, the tuner's Start a tune button and CW sent from its CW
+  section (the radio's keyer, through the same `WfCwKeyer` as the CW bar).
+- Its CW decoder runs `cw-decoder-worker.js` (ggmorse as the fallback)
+  straight from the RX PCM, decimated to 3200 Hz at `audioSampleRate` as
+  `handleAudioData` reads it; it does not load `cw-decoder.js`, whose UI
+  belongs to the CW bar. A change to the worker's messages changes both.
 
 ### Touch operating controls (#144)
 Phones and touch tablets only, gated on `(pointer: coarse)` in CSS and

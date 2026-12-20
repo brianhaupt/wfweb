@@ -26,6 +26,7 @@ audio. Nothing in the standard page changes for sighted operators.
 | Receive settings | Preamp, attenuator (one or the other, as on the radio) and AGC as lists of the radio's own settings, shown only on radios that have them; noise blanker, noise reduction and auto notch as checkboxes |
 | Transmit settings | Speech compressor and monitor checkboxes; on radios with an antenna tuner, a tuner checkbox and a Start a tune button |
 | Radio power | Turn the radio on or off, on radios that can be; turning off asks first |
+| CW | Send a typed line through the radio's keyer (paced like the standard page's CW bar), stop, speed in WPM, the station's ten CW macros as buttons with [CALL] and [QSO] filled in, and the CW decoder: decoded text in a box to read with the arrow keys, new words spoken as phrases (calls and Q codes letter by letter), the last line on request |
 | Meters | S-meter in S units (`S7`, `S9 plus 20 dB`); power in watts and SWR while transmitting, read on request |
 
 Spoken by themselves (an option turns each off): the frequency where tuning
@@ -44,16 +45,20 @@ chords and work anywhere on the page, also in a text box:
 | `Alt+Shift+S` | Say the S-meter, or power and SWR while transmitting |
 | `Alt+Shift+G` | Go to the frequency box |
 | `Alt+Shift+B` | Go to the band list |
+| `Alt+Shift+C` | Go to the CW text box |
+| `Alt+Shift+1` ... `Alt+Shift+0` | Send CW macro 1 to 10 |
+| `Alt+Shift+R` | Read the last line of decoded CW |
 | `Alt+Shift+Up` / `Down` | Tune one step |
 | `Alt+Shift+T` | Transmit, or back to receive |
-| `Escape` | Back to receive |
+| `Escape` | Back to receive, and stop sending CW |
 
 Space and the arrow keys never key or tune the radio here, unlike the
 standard page; a focused button or list behaves as the screen reader expects.
 
 ## Not on this page yet
 
-The standard page's other features: FT8/FT4, JS8, CW keyer and decoder,
+The standard page's other features: FT8/FT4, JS8, editing the CW macros,
+CW break-in, the browser sidetone and the paddle, the decoder's tuning aids,
 RTTY, SSTV, packet, FreeDV and RADE, the contest keyer, memories, the
 logbook, the scope, antenna selection, repeater tones and offset, filter
 width, PBT and shape, the compressor level, monitor level and transmit
@@ -74,8 +79,9 @@ yet either.
    and errors. Anything that updates many times a second (meters, the knob)
    is debounced or read on request.
 4. **Nothing transmits by accident.** Keying is the Transmit button,
-   `Alt+Shift+T`, or Start a tune (the tuner's few seconds of carrier, which
-   its button and description say). Escape always unkeys. No plain key does
+   `Alt+Shift+T`, Start a tune (the tuner's few seconds of carrier, which
+   its button and description say), or CW sent from the CW section (Send,
+   a macro button or `Alt+Shift+1`-`0`, in CW mode only). Escape always unkeys. No plain key does
    anything.
 5. **Same protocol as index.html.** The page sends the same commands and
    reads the same messages. When a handler here follows one in index.html,

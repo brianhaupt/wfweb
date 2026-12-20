@@ -106,21 +106,23 @@
     // Shared Station: the server refuses what this account or the seat does
     // not allow; saying so here, in words, is the difference between a
     // control that seems dead and one that explains itself.
+    // Why the server would refuse this command for us, in words, or ''.
+    function refusal(cmd) {
+        if (!transport.isOpen()) return 'Not connected to the server';
+        if (!access.shared) return '';
+        if (access.denied[cmd]) return 'Your account cannot do that: ' + access.denied[cmd] + ' access is needed';
+        if (seat.enabled && !seat.mine && access.needsSeat[cmd]) {
+            return seat.holder ? seat.holder.name + ' has the seat. Use Ask for the seat, in the Seat section.'
+                               : 'Take the seat first, in the Seat section.';
+        }
+        return '';
+    }
     function send(obj) {
         if (!transport.isOpen()) { announce('Not connected to the server', true); return false; }
         var ownKeyUp = (obj.cmd === 'setPTT' && obj.value === false && pttSentHere) ||
                        (obj.cmd === 'enableMic' && obj.value === false);
-        if (access.shared && !ownKeyUp) {
-            if (access.denied[obj.cmd]) {
-                announce('Your account cannot do that: ' + access.denied[obj.cmd] + ' access is needed', true);
-                return false;
-            }
-            if (seat.enabled && !seat.mine && access.needsSeat[obj.cmd]) {
-                announce(seat.holder ? seat.holder.name + ' has the seat. Use Ask for the seat, in the Seat section.'
-                                     : 'Take the seat first, in the Seat section.', true);
-                return false;
-            }
-        }
+        var why = ownKeyUp ? '' : refusal(obj.cmd);
+        if (why) { announce(why, true); return false; }
         if (obj.cmd === 'setPTT') pttSentHere = obj.value === true;
         transport.sendCommand(obj);
         return true;
@@ -206,12 +208,14 @@
     function handleMessage(msg) {
         switch (msg.type) {
         case 'rigInfo':
+            applyCwInfo(msg);
             if (msg.name !== undefined) S.name = msg.name || '';
             if (msg.connected) { S.rigUp = true; applyCaps(msg); }
             else if (msg.connected === false) { S.rigUp = false; }
             renderConnection();
             break;
         case 'rigConnected':
+            applyCwInfo(msg);
             S.rigUp = true;
             applyCaps(msg);
             renderConnection();
@@ -271,6 +275,12 @@
             stopTxTimer();
             if (micOn || micStarting) stopMic();
             announce('You lost the seat' + (msg.to ? ' to ' + msg.to : '') + (msg.reason ? ': ' + msg.reason : ''), true);
+            break;
+        case 'cwMacrosChanged':
+            adoptCwMacros(msg.macros, msg.labels);
+            break;
+        case 'stationChanged':
+            setMyCall(msg.callsign || '');
             break;
         case 'seatNotice':
             if (msg.text) announce(msg.text);
@@ -411,6 +421,7 @@
         if (S.modes.indexOf(mode) < 0) renderModes();
         if (document.activeElement !== $('modeSel')) $('modeSel').value = mode;
         if (had && mode && $('optMode').checked) announce('Mode ' + mode);
+        renderCwMode();
     }
     $('modeSel').addEventListener('change', function () {
         var v = $('modeSel').value;
@@ -619,6 +630,7 @@
         var pcm = new Int16Array(buf, 6);
         var f = new Float32Array(pcm.length);
         for (var i = 0; i < pcm.length; i++) f[i] = pcm[i] / 32768;
+        if (cwDec.on) cwFeed(f, S.audioRate);   // the rate index.html uses (handleAudioData)
         if (useWorklet && workletNode) workletNode.port.postMessage(f, [f.buffer]);
         else if (jb) jb.push(f);
     }
@@ -713,6 +725,7 @@
             else if (!window.isSecureContext) t.push('The microphone needs the https address of this server.');
         }
         $('audioText').textContent = t.join(' ');
+        renderCwDec();
     }
 
     // ------------------------------------------------------------------
@@ -1175,12 +1188,296 @@
     });
 
     // ------------------------------------------------------------------
+    // CW: the radio's keyer (sendCW / stopCW / setCWSpeed), paced by the
+    // same WfCwKeyer model as the CW bar of index.html, the CW bar's macros
+    // ([CW] Macro1..10 on the server), and the DeepCW decoder fed from the
+    // receive audio (cw-decoder-worker.js, ggmorse when it cannot run).
+    // ------------------------------------------------------------------
+    var cw = {
+        speed: 20, range: { min: 6, max: 48 }, keyerType: 'ideal', speedSent: false,
+        macros: {}, labels: {}, myCall: '', wasBusy: false
+    };
+    try { var savedWpm = parseInt(localStorage.getItem('wfA11yCwSpeed'), 10); if (savedWpm > 0) cw.speed = savedWpm; } catch (e) {}
+    var cwKeyer = new window.WfCwKeyer({
+        wpm: function () { return cw.speed; },
+        keyer: function () { return cw.keyerType; },
+        send: function (text) { send({ cmd: 'sendCW', text: text }); },
+        stopRig: function () { send({ cmd: 'stopCW' }); },
+        onChange: function () { renderCwState(); }
+    });
+    function isCwMode() { return S.mode === 'CW' || S.mode === 'CW-R'; }
+    function cwBusy() {
+        for (var i = 0; i < cwKeyer.characters.length; i++) if (cwKeyer.characters[i].status !== 'sent') return true;
+        return false;
+    }
+    function renderCwMode() { $('cwModeNote').hidden = isCwMode(); }
+    function renderCwState() {
+        var busy = cwBusy();
+        var left = cwKeyer.pendingText().replace(/\s+/g, ' ').trim();
+        $('cwState').textContent = busy ? 'Sending: ' + left : 'Idle';
+        $('cwStopBtn').disabled = !busy;
+        if (cw.wasBusy && !busy) announce('Sent');
+        cw.wasBusy = busy;
+    }
+    function applyCwInfo(msg) {
+        if (msg.manufacturer !== undefined) cw.keyerType = msg.manufacturer === 'Icom' ? 'icom' : 'ideal';
+        var r = msg.cwSpeedRange;
+        // A max above 100 is a raw 0..255 level range from an old rig file, not WPM.
+        if (r && r.max > r.min && r.max <= 100) {
+            cw.range = { min: Math.max(5, r.min | 0), max: r.max | 0 };
+            $('cwSpeed').min = cw.range.min; $('cwSpeed').max = cw.range.max;
+            cw.speed = clampWpm(cw.speed);
+        }
+        $('cwSpeed').value = cw.speed;
+        if (msg.cwMacros !== undefined) adoptCwMacros(msg.cwMacros, msg.cwMacroLabels);
+        if (msg.stationCallsign !== undefined) setMyCall(msg.stationCallsign || '');
+    }
+    function clampWpm(w) { return Math.max(cw.range.min, Math.min(cw.range.max, w)); }
+    function setMyCall(call) { cw.myCall = String(call || '').toUpperCase(); $('cwMyCall').value = cw.myCall || 'not set'; }
+
+    // Hand text to the keyer; refused (wrong mode, no seat, no account
+    // level) before the model takes it, so the page never shows text as
+    // sending that the server dropped.
+    function cwSendText(text) {
+        text = String(text || '').toUpperCase().replace(/\s+/g, ' ').trim();
+        if (!text) return false;
+        if (!isCwMode()) { announce('Switch to CW mode first, in Mode and filter.', true); return false; }
+        var why = refusal('sendCW');
+        if (why) { announce(why, true); return false; }
+        if (!cw.speedSent) { send({ cmd: 'setCWSpeed', wpm: cw.speed }); cw.speedSent = true; }
+        if (!cwKeyer.sendText(text + ' ')) { announce('Nothing in that line can be sent in Morse.', true); return false; }
+        announce('Sending');
+        return true;
+    }
+    function cwStop() {
+        cw.wasBusy = false;   // stopped, not "Sent"
+        cwKeyer.cut();
+        announce('Stopped', true);
+    }
+    $('cwForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (cwSendText($('cwText').value)) $('cwText').value = '';
+    });
+    $('cwStopBtn').addEventListener('click', function () { if (cwBusy()) cwStop(); });
+    $('cwSpeed').addEventListener('change', function () {
+        var w = clampWpm(parseInt($('cwSpeed').value, 10) || cw.speed);
+        $('cwSpeed').value = w;
+        if (w === cw.speed && cw.speedSent) return;
+        cw.speed = w;
+        try { localStorage.setItem('wfA11yCwSpeed', String(w)); } catch (e) {}
+        if (send({ cmd: 'setCWSpeed', wpm: w }) !== false) cw.speedSent = true;
+    });
+
+    // ---- Macros
+    function adoptCwMacros(macros, labels) {
+        cw.macros = macros || {};
+        cw.labels = labels || {};
+        // A server that has never stored a CW macro: the keys as shipped.
+        if (!Object.keys(cw.macros).length && window.cwDefaultMacros) {
+            var d = window.cwDefaultMacros(); cw.macros = d.macros; cw.labels = d.labels;
+        }
+        renderCwMacros();
+    }
+    function macroText(slot) {
+        var t = cw.macros[slot] || '';
+        var theirs = $('cwTheirCall').value.trim().toUpperCase();
+        if (/\[QSO\]/.test(t) && !theirs) return { error: 'Type their call first, in Their call.' };
+        if (/\[CALL\]/.test(t) && !cw.myCall) return { error: 'The station has no callsign set.' };
+        return { text: t.replace(/\[CALL\]/g, cw.myCall).replace(/\[QSO\]/g, theirs) };
+    }
+    function renderCwMacros() {
+        var box = $('cwMacros');
+        var had = document.activeElement && document.activeElement.parentNode === box ? document.activeElement.dataset.slot : null;
+        box.innerHTML = '';
+        for (var i = 1; i <= 10; i++) {
+            if (!cw.macros[i]) continue;
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.dataset.slot = String(i);
+            b.textContent = (cw.labels[i] || cw.macros[i]) ;
+            b.setAttribute('aria-label', 'Macro ' + i + ', ' + (cw.labels[i] || cw.macros[i]));
+            b.setAttribute('aria-describedby', 'cwMacroText' + i);
+            var d = document.createElement('span');
+            d.id = 'cwMacroText' + i; d.hidden = true; d.textContent = cw.macros[i];
+            b.addEventListener('click', (function (slot) { return function () { sendCwMacro(slot); }; })(i));
+            box.appendChild(b); box.appendChild(d);
+        }
+        if (had) { var again = box.querySelector('[data-slot="' + had + '"]'); if (again) again.focus(); }
+        if (!box.children.length) box.textContent = 'No macros on this station.';
+    }
+    function sendCwMacro(slot) {
+        if (!cw.macros[slot]) { announce('Macro ' + slot + ' is empty'); return; }
+        var m = macroText(slot);
+        if (m.error) { announce(m.error, true); return; }
+        cwSendText(m.text);
+    }
+
+    // ---- Decoder
+    var CW_RATE = 3200, CW_TICK_MS = 1000, CW_TEXT_MAX = 2000;
+    var cwDec = {
+        on: false, engine: null, worker: null, loaded: false, busy: false, progress: 0,
+        acc: 0, accN: 0, phase: 0, chunks: [], chunkLen: 0, timer: null,
+        text: '', pending: '', spokenTo: 0, sayTimer: null
+    };
+    function simdSupported() {
+        try {
+            return WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
+        } catch (e) { return false; }
+    }
+    function renderCwDec() {
+        if (!cwDec) return;   // renderAudio can run before this block has
+        var t;
+        if (!cwDec.on) t = 'Off';
+        else if (!cwDec.loaded) t = 'Loading the decoder, ' + Math.round(cwDec.progress * 100) + ' percent';
+        else if (!S.audioOn) t = 'On, waiting for receive audio';
+        else t = 'On' + (cwDec.engine === 'ggmorse' ? ' (lighter decoder)' : '');
+        $('cwDecState').textContent = t;
+    }
+    function cwDecStart() {
+        cwDec.on = true; cwDec.loaded = false; cwDec.progress = 0; cwDec.busy = false;
+        cwDec.chunks = []; cwDec.chunkLen = 0; cwDec.acc = 0; cwDec.accN = 0;
+        var v = window.__WFWEB_V__ ? '?v=' + window.__WFWEB_V__ : '';
+        if (simdSupported()) {
+            cwDec.engine = 'deepcw';
+            try { cwDec.worker = new Worker('cw-decoder-worker.js' + v, { type: 'module' }); }
+            catch (e) { cwDec.worker = null; }
+        }
+        if (!cwDec.worker) {
+            cwDec.engine = 'ggmorse';
+            cwDec.worker = new Worker('cw-decoder-worker-ggmorse.js' + v);
+        }
+        var w = cwDec.worker;
+        w.onmessage = function (e) { if (w === cwDec.worker) cwDecMessage(e.data); };
+        w.onerror = function () { if (w === cwDec.worker) cwDecFallback(); };
+        w.postMessage({ type: 'loadModel' });
+        cwDec.timer = setInterval(cwDecTick, CW_TICK_MS);
+        renderCwDec();
+        if (!S.audioOn) announce('Decoder on. Turn on Receive audio, in the Audio section, for it to hear the radio.');
+    }
+    function cwDecStop() {
+        cwDec.on = false;
+        if (cwDec.timer) { clearInterval(cwDec.timer); cwDec.timer = null; }
+        if (cwDec.worker) { cwDec.worker.terminate(); cwDec.worker = null; }
+        if (cwDec.pending) { cwDec.text += cwDec.pending + ' '; cwDec.pending = ''; renderDecodedText(); }
+        renderCwDec();
+    }
+    function cwDecFallback() {
+        if (cwDec.engine === 'ggmorse') { cwDecStop(); $('cwDecChk').checked = false; announce('The CW decoder could not start in this browser.', true); return; }
+        if (cwDec.worker) cwDec.worker.terminate();
+        cwDec.worker = null;
+        cwDec.engine = 'ggmorse'; cwDec.loaded = false; cwDec.busy = false;
+        var w = new Worker('cw-decoder-worker-ggmorse.js' + (window.__WFWEB_V__ ? '?v=' + window.__WFWEB_V__ : ''));
+        cwDec.worker = w;
+        w.onmessage = function (e) { if (w === cwDec.worker) cwDecMessage(e.data); };
+        w.onerror = function () { if (w === cwDec.worker) cwDecFallback(); };
+        w.postMessage({ type: 'loadModel' });
+        renderCwDec();
+    }
+    var lastProgressSaid = 0;
+    function cwDecMessage(msg) {
+        if (msg.type === 'loadProgress') {
+            cwDec.progress = msg.progress || 0;
+            renderCwDec();
+            // Speak the download now and then, not every message.
+            if (Date.now() - lastProgressSaid > 5000 && cwDec.progress < 1) {
+                lastProgressSaid = Date.now();
+                announce('Loading the decoder, ' + Math.round(cwDec.progress * 100) + ' percent');
+            }
+        } else if (msg.type === 'modelLoaded') {
+            cwDec.loaded = true;
+            renderCwDec();
+            announce('Decoder ready');
+        } else if (msg.type === 'inferenceResult') {
+            cwDec.busy = false;
+            var add = (msg.segments || []).map(function (sg) { return sg.text; }).join('');
+            if (add) {
+                cwDec.text += add;
+                var over = cwDec.text.length - CW_TEXT_MAX;
+                if (over > 0) { cwDec.text = cwDec.text.slice(over); cwDec.spokenTo = Math.max(0, cwDec.spokenTo - over); }
+            }
+            cwDec.pending = msg.pending || '';
+            renderDecodedText();
+            if (add) speakDecoded();
+        } else if (msg.type === 'error') {
+            cwDec.busy = false;
+            if (!cwDec.loaded) cwDecFallback();
+        }
+    }
+    // Receive PCM, decimated by box average to 3200 Hz like the CW bar's tap.
+    function cwFeed(f, rate) {
+        var df = Math.max(1, Math.round(rate / CW_RATE));
+        var out = new Float32Array(Math.ceil(f.length / df) + 1), n = 0;
+        for (var i = 0; i < f.length; i++) {
+            cwDec.acc += f[i]; cwDec.accN++;
+            if (cwDec.accN >= df) { out[n++] = cwDec.acc / df; cwDec.acc = 0; cwDec.accN = 0; }
+        }
+        if (!n) return;
+        cwDec.chunks.push(out.subarray(0, n));
+        cwDec.chunkLen += n;
+        // Keep at most 12 s waiting (the worker's own window).
+        while (cwDec.chunkLen > CW_RATE * 12 && cwDec.chunks.length > 1) cwDec.chunkLen -= cwDec.chunks.shift().length;
+    }
+    function cwDecTick() {
+        if (!cwDec.on || !cwDec.loaded || cwDec.busy || !cwDec.chunkLen) return;
+        var all = new Float32Array(cwDec.chunkLen), o = 0;
+        cwDec.chunks.forEach(function (c) { all.set(c, o); o += c.length; });
+        cwDec.chunks = []; cwDec.chunkLen = 0;
+        // ggmorse answers every pass without a busy guard of its own; DeepCW
+        // takes ~0.6 s of CPU per second of audio, so wait for its answer.
+        cwDec.busy = cwDec.engine === 'deepcw';
+        cwDec.worker.postMessage({ type: 'runInference', audioBuffer: all }, [all.buffer]);
+    }
+    function renderDecodedText() {
+        var ta = $('cwDecText');
+        var atEnd = ta.selectionStart >= ta.value.length - 1 || document.activeElement !== ta;
+        var pos = ta.selectionStart;
+        ta.value = cwDec.text + cwDec.pending;
+        // Reading it with the arrow keys: leave the caret where it is.
+        if (document.activeElement === ta && !atEnd) { ta.selectionStart = ta.selectionEnd = pos; }
+        else ta.scrollTop = ta.scrollHeight;
+    }
+    // Committed words only (the pending tail still corrects itself), as
+    // phrases: after 1.5 s with no new word, or every 4 s in a long over,
+    // so back-to-back announcements do not cut each other off.
+    function speakDecoded() {
+        if (!$('cwDecSpeak').checked) { cwDec.spokenTo = cwDec.text.length; return; }
+        if (!cwDec.firstUnsaid) cwDec.firstUnsaid = Date.now();
+        if (cwDec.sayTimer) clearTimeout(cwDec.sayTimer);
+        var wait = Math.max(0, Math.min(1500, 4000 - (Date.now() - cwDec.firstUnsaid)));
+        cwDec.sayTimer = setTimeout(function () {
+            cwDec.sayTimer = null;
+            cwDec.firstUnsaid = 0;
+            var t = cwDec.text.slice(cwDec.spokenTo).trim();
+            cwDec.spokenTo = cwDec.text.length;
+            // Not while we transmit: the decoder hears our own sidetone.
+            if (t && !S.tx && !cwBusy()) announce(spellable(t));
+        }, wait);
+    }
+    // Screen readers say "CQ" or "QRZ" as words; a space between letters
+    // of a word with no vowel makes them spell it (callsigns, Q codes).
+    function spellable(t) {
+        return t.split(/\s+/).map(function (w) {
+            return /[0-9]/.test(w) || !/[AEIOUY]/.test(w) ? w.split('').join(' ') : w;
+        }).join(', ');
+    }
+    function readLastDecoded() {
+        var all = (cwDec.text + cwDec.pending).trim();
+        if (!all) { announce(cwDec.on ? 'Nothing decoded yet' : 'The CW decoder is off'); return; }
+        announce(spellable(all.slice(-60).replace(/^\S*\s/, '')));
+    }
+    $('cwDecChk').addEventListener('change', function () { if ($('cwDecChk').checked) cwDecStart(); else cwDecStop(); });
+    $('cwDecClearBtn').addEventListener('click', function () {
+        cwDec.text = ''; cwDec.pending = ''; cwDec.spokenTo = 0; renderDecodedText(); announce('Cleared');
+    });
+
+    // ------------------------------------------------------------------
     // Keyboard: Alt+Shift chords, and Escape. Plain keys are left alone, so
     // screen reader browse keys and form controls work as everywhere else.
     // ------------------------------------------------------------------
     document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape') {
             if (S.tx || pttSentHere) { e.preventDefault(); unkey(); }
+            if (cwBusy()) { e.preventDefault(); cwStop(); }
             return;
         }
         if (!(e.altKey && e.shiftKey) || e.ctrlKey || e.metaKey) return;
@@ -1190,6 +1487,9 @@
         else if (k === 'KeyS') announce(meterSentence());
         else if (k === 'KeyG') $('freqInput').focus();
         else if (k === 'KeyB') $('bandSel').focus();
+        else if (k === 'KeyC') $('cwText').focus();
+        else if (k === 'KeyR') readLastDecoded();
+        else if (/^Digit[0-9]$/.test(k)) sendCwMacro(k === 'Digit0' ? 10 : parseInt(k.charAt(5), 10));
         else if (k === 'KeyT') togglePtt();
         else if (k === 'ArrowUp') tune(1);
         else if (k === 'ArrowDown') tune(-1);
@@ -1203,5 +1503,6 @@
     $('freqHead').tabIndex = -1;
     renderModes(); renderFilters(); renderVfo(); renderTx(); renderAudio(); renderConnection();
     renderBands(); renderRxSettings(); renderTxSettings(); renderPower();
+    renderCwMode(); renderCwMacros(); renderCwState(); renderCwDec();
     connect();
 })();

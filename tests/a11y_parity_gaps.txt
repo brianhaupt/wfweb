@@ -13,11 +13,9 @@ command renameMemory
 command reportDigiSpot
 command seatClear
 command seatPrivate
-command sendCW
 command setAntenna
 command setBreakIn
 command setCWMacros
-command setCWSpeed
 command setCompLevel
 command setContestKeyer
 command setDigiActive
@@ -42,7 +40,6 @@ command setToneMode
 command setTsqlFreq
 command setTxBandwidth
 command setTxMeter
-command stopCW
 command updateQso
 command writeMemory
 message contestClipsChanged
@@ -51,7 +48,6 @@ message contestQsoAdded
 message contestQsoDeleted
 message contestQsoUpdated
 message contestSessions
-message cwMacrosChanged
 message freedvStatus
 message lanStatus
 message logbook
@@ -68,4 +64,3 @@ message radeCallsign
 message reporterStatus
 message sharedPolicy
 message sstvGallery
-message stationChanged

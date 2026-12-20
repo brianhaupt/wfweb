@@ -211,6 +211,35 @@ kbd { font: inherit; font-weight: 700; }
     </div>
 </section>
 
+<section aria-labelledby="cwHead">
+    <h2 id="cwHead">CW</h2>
+    <p id="cwModeNote" class="note">Sending works in CW mode. Choose CW in Mode and filter.</p>
+    <h3 id="cwSendHead">Send</h3>
+    <form id="cwForm" class="field">
+        <label for="cwText">Text to send</label>
+        <input id="cwText" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="cwTextHelp">
+        <button type="submit" id="cwSendBtn">Send</button>
+    </form>
+    <p id="cwTextHelp" class="note">Type a line and press Enter: the radio's keyer sends it. Prosigns in angle brackets, like &lt;SK&gt;. Escape stops sending.</p>
+    <p>Keyer: <span id="cwState">Idle</span></p>
+    <div class="row"><button type="button" id="cwStopBtn">Stop sending</button></div>
+    <div class="field"><label for="cwSpeed">Speed, words per minute</label><input type="number" id="cwSpeed" min="6" max="48" step="1" value="20"></div>
+    <div class="field"><label for="cwMyCall">My call</label><input id="cwMyCall" autocomplete="off" spellcheck="false" readonly aria-describedby="cwMyCallHelp"></div>
+    <p id="cwMyCallHelp" class="note">The station's callsign, from the server. Macros fill it in for [CALL].</p>
+    <div class="field"><label for="cwTheirCall">Their call</label><input id="cwTheirCall" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="cwTheirHelp"></div>
+    <p id="cwTheirHelp" class="note">Macros fill it in for [QSO].</p>
+    <h3 id="cwMacroHead">Macros</h3>
+    <div class="row" id="cwMacros" role="group" aria-labelledby="cwMacroHead"></div>
+    <p class="note">Alt+Shift+1 to Alt+Shift+0 send macros 1 to 10.</p>
+    <h3 id="cwDecHead">Decoder</h3>
+    <div class="row"><input type="checkbox" id="cwDecChk" aria-describedby="cwDecHelp"><label for="cwDecChk">Decode CW</label></div>
+    <p id="cwDecHelp" class="note">Decodes the receive audio in this browser, so Receive audio must be on. The first time it downloads the decoder, about 27 MB.</p>
+    <div class="row"><input type="checkbox" id="cwDecSpeak" checked><label for="cwDecSpeak">Speak decoded words as they arrive</label></div>
+    <p>Decoder: <span id="cwDecState">Off</span></p>
+    <div class="field"><label for="cwDecText">Decoded text</label><textarea id="cwDecText" rows="4" readonly></textarea></div>
+    <div class="row"><button type="button" id="cwDecClearBtn">Clear decoded text</button></div>
+</section>
+
 <section aria-labelledby="meterHead">
     <h2 id="meterHead">Meters</h2>
     <p id="meterText">No reading yet</p>
@@ -259,6 +288,9 @@ kbd { font: inherit; font-weight: 700; }
         <dt><kbd>Alt+Shift+S</kbd></dt><dd>Say the S-meter, or power and SWR while transmitting</dd>
         <dt><kbd>Alt+Shift+G</kbd></dt><dd>Go to the frequency box</dd>
         <dt><kbd>Alt+Shift+B</kbd></dt><dd>Go to the band list</dd>
+        <dt><kbd>Alt+Shift+C</kbd></dt><dd>Go to the CW text box</dd>
+        <dt><kbd>Alt+Shift+1</kbd> to <kbd>Alt+Shift+0</kbd></dt><dd>Send CW macro 1 to 10</dd>
+        <dt><kbd>Alt+Shift+R</kbd></dt><dd>Read the last line of decoded CW</dd>
         <dt><kbd>Alt+Shift+Up arrow</kbd></dt><dd>Tune up one step</dd>
         <dt><kbd>Alt+Shift+Down arrow</kbd></dt><dd>Tune down one step</dd>
         <dt><kbd>Alt+Shift+T</kbd></dt><dd>Transmit, or back to receive</dd>
@@ -273,6 +305,8 @@ kbd { font: inherit; font-weight: 700; }
 <script src="transport/rig-transport.js"></script>
 <script src="transport/websocket-transport.js"></script>
 <script src="rx-jitter.js"></script>
+<script src="cw-keyer.js"></script>
+<script src="macro-lines.js"></script>
 <script src="accessible.js"></script>
 </body>
 </html>
