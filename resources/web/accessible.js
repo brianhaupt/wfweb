@@ -1268,6 +1268,10 @@
         cwKeyer.cut();
         announce('Stopped', true);
     }
+    // A page closed or reloaded mid-line: the radio's keyer would still send
+    // what it holds (up to ~26 characters) and the rest would never come, so
+    // stop it, as Escape does.
+    window.addEventListener('pagehide', function () { if (cwBusy()) transport.sendCommand({ cmd: 'stopCW' }); });
     $('cwForm').addEventListener('submit', function (e) {
         e.preventDefault();
         if (cwSendText($('cwText').value)) $('cwText').value = '';
