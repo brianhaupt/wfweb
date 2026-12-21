@@ -817,6 +817,24 @@ void yaesuCommander::parseData(QByteArray data)
         case funcMeterType:
             // We don't use this but it saves getting a log message.
             break;
+        case funcAGC:
+        {
+            // Yaesu sets AGC with GT0 0-4 (4 = AUTO) but answers 4 / 5 / 6
+            // for AUTO-FAST / AUTO-MID / AUTO-SLOW (FT-991A CAT manual): the
+            // setting is AUTO in all three, so read a value the rig file
+            // does not name back as AUTO.
+            uchar v = uchar(d.mid(0, type.bytes).toUShort());
+            if (v > 4 && v <= 6) {
+                bool named = false, hasAuto = false;
+                for (const auto &a : rigCaps.agcModes) {
+                    if (a.num == v) named = true;
+                    if (a.num == 4) hasAuto = true;
+                }
+                if (!named && hasAuto) v = 4;
+            }
+            value.setValue<uchar>(v);
+            break;
+        }
         case funcMonitor:
             // The whole field: the FT-991A answers ML0 with three digits
             // (ML0001 = on), whose first digit is always 0.
@@ -903,7 +921,6 @@ void yaesuCommander::parseData(QByteArray data)
         case funcPreamp:
         case funcNoiseBlanker:
         case funcNoiseReduction:
-        case funcAGC:
         case funcPowerControl:
         case funcFilterShape:
         case funcRoofingFilter:
