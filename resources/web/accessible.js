@@ -1162,8 +1162,11 @@
         $('preampField').hidden = pres.length < 2;
         $('attField').hidden = atts.length < 2;
         $('agcField').hidden = !R.agcModes.length;
-        fillSelect($('preampSel'), pres, R.preamp, function (e) { return e.num ? e.name : 'Off'; }, force);
-        fillSelect($('attSel'), atts, R.att, function (e) { return e.num ? e.name : 'Off'; }, force);
+        // Level 0 is "Off" unless the rig file names it otherwise (Yaesu: IPO),
+        // so the list says what the announcement says.
+        var offName = function (e) { return e.num || !e.name || /^(off|0 dB)$/i.test(e.name) ? (e.num ? e.name : 'Off') : e.name; };
+        fillSelect($('preampSel'), pres, R.preamp, offName, force);
+        fillSelect($('attSel'), atts, R.att, offName, force);
         fillSelect($('agcSel'), R.agcModes, R.agc, null, force);
     }
     // Preamp and attenuator are one or the other, as on the radio.

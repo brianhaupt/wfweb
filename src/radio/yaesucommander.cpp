@@ -816,6 +816,7 @@ void yaesuCommander::parseData(QByteArray data)
         case funcSMeterSqlStatus:
         case funcSplitStatus:
         case funcTransceiverStatus:
+        case funcAutoNotch:             // FT-991A: BC0 -> BC0<0|1> (it used to fall through as unhandled)
             value.setValue<bool>(d.mid(0,1).toUShort());
             break;
         case funcAfGain:
@@ -834,18 +835,24 @@ void yaesuCommander::parseData(QByteArray data)
         // These are numbers, as they might contain other info, only extract type.bytes len of data.
         case funcTunerStatus:
         {
+            // The reply is decimal digits: the cases used to be octal literals
+            // (010 = 8, 013 = 11), so only 000 ever matched. FT-710 style
+            // replies are 010 / 013; the FT-991A answers AC P1 P2 P3 with
+            // P3 0 off, 1 on, 2 tuning (AC001, AC002).
             uchar s = d.mid(0, type.bytes).toUShort();
             switch(s)  {
-            case 000:
+            case 0:
                 // 000: not enabled
                 value.setValue<uchar>(0);
                 break;
-            case 010:
-                // 010: tuned and enabled
+            case 10:
+            case 1:
+                // 010 (FT-710) / 001 (FT-991A): enabled
                 value.setValue<uchar>(1);
                 break;
-            case 013:
-                // 011: tuning, we think
+            case 13:
+            case 2:
+                // 013 (FT-710, we think) / 002 (FT-991A): tuning
                 value.setValue<uchar>(2);
                 break;
             }
