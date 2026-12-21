@@ -1292,6 +1292,13 @@
         if (cwSendText($('cwText').value)) $('cwText').value = '';
     });
     $('cwStopBtn').addEventListener('click', function () { if (cwBusy()) cwStop(); });
+    // Alt+Shift+X (stopAll) cuts a CW line too; stopAll says what stopped.
+    stopHooks.push(function () {
+        if (!cwBusy()) return false;
+        cw.wasBusy = false;
+        cwKeyer.cut();
+        return true;
+    });
     $('cwSpeed').addEventListener('change', function () {
         var w = clampWpm(parseInt($('cwSpeed').value, 10) || cw.speed);
         $('cwSpeed').value = w;
