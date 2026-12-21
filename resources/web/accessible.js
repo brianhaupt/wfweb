@@ -543,6 +543,19 @@
     }
     function togglePtt() { if (S.tx || pttSentHere) unkey(); else key(); }
 
+    // Alt+Shift+X: stop everything this page is sending. It reaches the page
+    // from inside a text box, where a screen reader in focus mode keeps the
+    // first Escape for itself (NVDA, on a real FT-991A: the radio stayed on
+    // transmit until a second Escape). It stops only this page's own
+    // transmission, so it needs no seat.
+    var stopHooks = [];         // more senders add a function returning true if it stopped something
+    function stopAll() {
+        var stopped = false;
+        stopHooks.forEach(function (f) { if (f()) stopped = true; });
+        if (S.tx || pttSentHere) { unkey(); return; }   // setTx says "Receiving"
+        announce(stopped ? 'Stopped. Receiving.' : 'Nothing to stop. Receiving.', true);
+    }
+
     function setTx(tx) {
         if (tx === S.tx) return;
         S.tx = tx;
@@ -1524,6 +1537,7 @@
         else if (k === 'KeyR') readLastDecoded();
         else if (/^Digit[0-9]$/.test(k)) sendCwMacro(k === 'Digit0' ? 10 : parseInt(k.charAt(5), 10));
         else if (k === 'KeyT') togglePtt();
+        else if (k === 'KeyX') stopAll();
         else if (k === 'ArrowUp') tune(1);
         else if (k === 'ArrowDown') tune(-1);
         else handled = false;

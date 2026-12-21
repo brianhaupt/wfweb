@@ -50,7 +50,13 @@ chords and work anywhere on the page, also in a text box:
 | `Alt+Shift+R` | Read the last line of decoded CW |
 | `Alt+Shift+Up` / `Down` | Tune one step |
 | `Alt+Shift+T` | Transmit, or back to receive |
+| `Alt+Shift+X` | Stop everything: back to receive, and stop any CW being sent |
 | `Escape` | Back to receive, and stop sending CW |
+
+In a text box a screen reader keeps the first Escape for itself (NVDA leaves
+focus mode with it), so the radio stays on transmit until a second Escape.
+There, press Escape twice, or use `Alt+Shift+X` or `Alt+Shift+T`: Alt chords
+reach the page at once. Found on a real FT-991A with NVDA.
 
 Space and the arrow keys never key or tune the radio here, unlike the
 standard page; a focused button or list behaves as the screen reader expects.
@@ -81,8 +87,8 @@ yet either.
 4. **Nothing transmits by accident.** Keying is the Transmit button,
    `Alt+Shift+T`, Start a tune (the tuner's few seconds of carrier, which
    its button and description say), or CW sent from the CW section (Send,
-   a macro button or `Alt+Shift+1`-`0`, in CW mode only). Escape always unkeys. No plain key does
-   anything.
+   a macro button or `Alt+Shift+1`-`0`, in CW mode only). Escape and `Alt+Shift+X` always unkey and stop
+   CW (in a text box, Escape twice). No plain key does anything.
    The Transmit button and `Alt+Shift+T` refuse outside CW until receive
    audio and the microphone are on. In CW they key without either, since
    the radio's keyer makes the signal, and the page says "Transmitting, CW".
