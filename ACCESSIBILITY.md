@@ -89,6 +89,12 @@ yet either.
    its button and description say), or CW sent from the CW section (Send,
    a macro button or `Alt+Shift+1`-`0`, in CW mode only). Escape and `Alt+Shift+X` always unkey and stop
    CW (in a text box, Escape twice). No plain key does anything.
+   One exception, from the radio: the Yaesu FT-991A has no CAT command that
+   stops CW text once it plays it (it is sent through the radio's message
+   memory, up to 50 characters at a time). There a stop drops what has not
+   reached the radio and the part it already has plays out; the page says
+   "Can't stop the radio mid-message. Stopping after this part." A radio with
+   no way to send CW text at all is refused with a message, never shown as sent.
    The Transmit button and `Alt+Shift+T` refuse outside CW until receive
    audio and the microphone are on. In CW they key without either, since
    the radio's keyer makes the signal, and the page says "Transmitting, CW".

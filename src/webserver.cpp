@@ -666,6 +666,11 @@ void webServer::receiveRigCaps(rigCapabilities *caps)
         obj["hasTuner"] = rigCaps->commands.contains(funcTunerStatus);
         // CW break-in (OFF / SEMI / FULL): the BK-IN button in the CW bar.
         obj["hasBreakIn"] = rigCaps->commands.contains(funcBreakIn);
+        // CW text from the page: a rig file without Send CW has no way to key
+        // text, and one that sends it by message memory (FT-991A: KM1 + KY6)
+        // cannot stop a message once the radio plays it.
+        obj["hasCwSend"] = rigCaps->commands.contains(funcSendCW);
+        obj["cwStopPlaysOut"] = rigCaps->commands.value(funcSendCW).data == "KM1";
         // Speech compressor: the FUNC COMP tile and the GAIN COMP level row.
         obj["hasCompressor"] = rigCaps->commands.contains(funcCompressor);
         obj["hasCompLevel"] = rigCaps->commands.contains(funcCompressorLevel);
@@ -3715,7 +3720,14 @@ void webServer::handleCommand(QWebSocket *client, const QJsonObject &cmd)
     }
     else if (type == "sendCW") {
         QString text = cmd["text"].toString();
-        if (!text.isEmpty()) {
+        if (!text.isEmpty() && rigCaps && !rigCaps->commands.contains(funcSendCW)) {
+            // The rig file has no way to send CW text: say so, rather than
+            // dropping it in the driver and logging it as sent on the air.
+            if (client)
+                sendJsonTo(client, QJsonObject{{"type", "denied"}, {"cmd", type}, {"need", "radio"},
+                                               {"reason", "This radio can't send CW text from wfweb."}});
+        }
+        else if (!text.isEmpty()) {
             queue->add(priorityImmediate, queueItem(funcSendCW, QVariant::fromValue<QString>(text)));
             onAirAudit("cw");
             qCDebug(logWebServer) << "sendCW:" << text;

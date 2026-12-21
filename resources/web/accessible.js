@@ -554,14 +554,16 @@
     // both are true then; one sentence says it all, and the "Receiving" that
     // follows the radio's own key-up is not said a second time.
     var quietRxUntil = 0;
+    var stopNote = '';   // a hook's word on what it could not stop at once
     function stopAll() {
         var stopped = false;
+        stopNote = '';
         stopHooks.forEach(function (f) { if (f()) stopped = true; });
         var keyed = S.tx || pttSentHere;
         if (keyed) unkey();
         if (stopped) {
             quietRxUntil = Date.now() + 3000;
-            announce('Stopped sending. Receiving.', true);
+            announce((stopNote ? stopNote + ' ' : 'Stopped sending. ') + 'Receiving.', true);
         } else if (keyed) {
             // setTx says "Receiving" when the radio reports it
         } else {
@@ -1238,7 +1240,10 @@
     // ------------------------------------------------------------------
     var cw = {
         speed: 20, range: { min: 6, max: 48 }, keyerType: 'ideal', speedSent: false,
-        macros: {}, labels: {}, myCall: '', wasBusy: false
+        macros: {}, labels: {}, myCall: '', wasBusy: false,
+        // From rigInfo: whether the radio can send CW text at all, and whether a
+        // stop lets the part the radio already has play out (FT-991A message memory).
+        canSend: true, playsOut: false
     };
     try { var savedWpm = parseInt(localStorage.getItem('wfA11yCwSpeed'), 10); if (savedWpm > 0) cw.speed = savedWpm; } catch (e) {}
     var cwKeyer = new window.WfCwKeyer({
@@ -1272,6 +1277,8 @@
             cw.speed = clampWpm(cw.speed);
         }
         $('cwSpeed').value = cw.speed;
+        if (msg.hasCwSend !== undefined) cw.canSend = !!msg.hasCwSend;
+        if (msg.cwStopPlaysOut !== undefined) cw.playsOut = !!msg.cwStopPlaysOut;
         if (msg.cwMacros !== undefined) adoptCwMacros(msg.cwMacros, msg.cwMacroLabels);
         if (msg.stationCallsign !== undefined) setMyCall(msg.stationCallsign || '');
     }
@@ -1285,6 +1292,7 @@
         text = String(text || '').toUpperCase().replace(/\s+/g, ' ').trim();
         if (!text) return false;
         if (!isCwMode()) { announce('Switch to CW mode first, in Mode and filter.', true); return false; }
+        if (!cw.canSend) { announce("This radio can't send CW text from this page. Use a key or paddle on the radio.", true); return false; }
         var why = refusal('sendCW');
         if (why) { announce(why, true); return false; }
         if (!cw.speedSent) { send({ cmd: 'setCWSpeed', wpm: cw.speed }); cw.speedSent = true; }
@@ -1292,10 +1300,11 @@
         announce('Sending');
         return true;
     }
+    var CW_PLAYS_OUT = "Can't stop the radio mid-message. Stopping after this part.";
     function cwStop() {
         cw.wasBusy = false;   // stopped, not "Sent"
         cwKeyer.cut();
-        announce('Stopped', true);
+        announce(cw.playsOut ? CW_PLAYS_OUT : 'Stopped', true);
     }
     // A page closed or reloaded mid-line: the radio's keyer would still send
     // what it holds (up to ~26 characters) and the rest would never come, so
@@ -1311,6 +1320,7 @@
         if (!cwBusy()) return false;
         cw.wasBusy = false;
         cwKeyer.cut();
+        if (cw.playsOut) stopNote = CW_PLAYS_OUT;
         return true;
     });
     $('cwSpeed').addEventListener('change', function () {

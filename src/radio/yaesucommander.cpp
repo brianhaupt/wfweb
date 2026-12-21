@@ -1078,10 +1078,142 @@ void yaesuCommander::parseData(QByteArray data)
 #endif
         }
 
+        if (func == funcKeySpeed && value.isValid())
+            cwMemWpm = qMax(4, value.toInt());
+        if (func == funcTransceiverStatus && value.isValid() && cwMemAwaitTx)
+            cwMemoryTxStatus(d.mid(0,1).toUShort() != 0);
+
         if (value.isValid() && queue != Q_NULLPTR) {
             queue->receiveValue(func,value,receiver);
         }
     }
+}
+
+// Morse length in dot units of text as the radio's keyer sends it: dot 1, dash 3,
+// 1 between elements, 3 after a character, 7 for a word space.
+int yaesuCommander::cwMemoryUnits(const QString &text)
+{
+    static const QHash<QChar, const char*> morse = {
+        {'A',".-"},{'B',"-..."},{'C',"-.-."},{'D',"-.."},{'E',"."},{'F',"..-."},{'G',"--."},
+        {'H',"...."},{'I',".."},{'J',".---"},{'K',"-.-"},{'L',".-.."},{'M',"--"},{'N',"-."},
+        {'O',"---"},{'P',".--."},{'Q',"--.-"},{'R',".-."},{'S',"..."},{'T',"-"},{'U',"..-"},
+        {'V',"...-"},{'W',".--"},{'X',"-..-"},{'Y',"-.--"},{'Z',"--.."},
+        {'0',"-----"},{'1',".----"},{'2',"..---"},{'3',"...--"},{'4',"....-"},{'5',"....."},
+        {'6',"-...."},{'7',"--..."},{'8',"---.."},{'9',"----."},
+        {'/',"-..-."},{'?',"..--.."},{'.',".-.-.-"},{',',"--..--"},{'=',"-...-"},{'+',".-.-."},
+        {'-',"-....-"},{'@',".--.-."},{'(',"-.--."},{')',"-.--.-"},{':',"---..."},{'"',".-..-."},
+        {'!',"-.-.--"}};
+    int units = 0;
+    for (QChar ch : text) {
+        if (ch == ' ') { units += 4; continue; }      // 3 already counted after the character
+        const char *m = morse.value(ch, "-----");     // unknown: count it long
+        int n = int(strlen(m));
+        for (int i = 0; i < n; i++) units += (m[i] == '-' ? 3 : 1);
+        units += (n - 1) + 3;
+    }
+    return units;
+}
+
+void yaesuCommander::cwMemorySend(const QString &in)
+{
+    if (cwMemTimer == Q_NULLPTR) {
+        cwMemTimer = new QTimer(this);
+        cwMemTimer->setSingleShot(true);
+        connect(cwMemTimer, &QTimer::timeout, this, [this]() {
+            if (cwMemPlaying && !cwMemAwaitTx) {
+                // The estimate has run out: ask the radio whether it is still keying.
+                cwMemAwaitTx = true;
+                queue->add(priorityImmediate, funcTransceiverStatus, false, 0);
+                cwMemTimer->start(400);              // ask again if no answer comes
+            } else if (cwMemPlaying && cwMemAwaitTx) {
+                queue->add(priorityImmediate, funcTransceiverStatus, false, 0);
+                cwMemTimer->start(400);
+            } else {
+                cwMemoryPump();
+            }
+        });
+    }
+
+    if (in.isEmpty()) {
+        // Stop: drop what has not gone to the radio. A playing message cannot be
+        // stopped over CAT on this radio, so it plays out.
+        if (!cwMemPending.isEmpty())
+            qInfo(logRig()) << "CW memory: stop, dropped" << cwMemPending.size() << "characters not yet sent;"
+                            << (cwMemPlaying ? "the radio plays out the part it has" : "nothing playing");
+        cwMemPending.clear();
+        emit stopsidetone();
+        return;
+    }
+
+    // What KM stores: A-Z 0-9 and a few signs (tried on the radio); lowercase is upper-cased.
+    static const QString allowed = QStringLiteral("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /?.,=+-@():\"!");
+    QString text;
+    for (QChar ch : in.toUpper()) {
+        if (allowed.contains(ch)) text.append(ch);
+        else qWarning(logRig()) << "CW memory: character not sent:" << ch;
+    }
+    if (text.isEmpty()) return;
+    cwMemPending.append(text);
+    cwMemLastText.start();
+    cwMemoryPump();
+}
+
+void yaesuCommander::cwMemoryPump()
+{
+    if (cwMemPlaying) return;
+    // Leading spaces are gaps the radio would key as silence after a pause anyway.
+    while (cwMemPending.startsWith(' ')) cwMemPending.remove(0, 1);
+    if (cwMemPending.isEmpty()) return;
+
+    // A word still being typed (or still on its way from the page in the next
+    // frame) waits for its space, or for a second with nothing more arriving,
+    // so a word is never split across two messages.
+    const int maxChars = 49;                 // 50 with the "}" end mark
+    QString chunk;
+    if (cwMemPending.size() > maxChars) {
+        int cut = cwMemPending.lastIndexOf(' ', maxChars);
+        chunk = cwMemPending.left(cut > 0 ? cut : maxChars);
+    } else {
+        int lastSpace = cwMemPending.lastIndexOf(' ');
+        bool endsWord = cwMemPending.endsWith(' ');
+        if (!endsWord && cwMemLastText.isValid() && cwMemLastText.elapsed() < 1000) {
+            if (lastSpace <= 0) {
+                cwMemTimer->start(1000 - int(cwMemLastText.elapsed()) + 20);
+                return;
+            }
+            chunk = cwMemPending.left(lastSpace);
+        } else {
+            chunk = cwMemPending;
+        }
+    }
+    cwMemPending.remove(0, chunk.size());
+    chunk = chunk.trimmed();
+    if (chunk.isEmpty()) { cwMemoryPump(); return; }
+
+    QByteArray store = "KM1" + chunk.toLatin1() + "};";
+    qDebug(logRigTraffic()).noquote() << "Send to rig: " << store;
+    emit sendDataToRig(store);
+    emit sendDataToRig(QByteArray("KY6;"));
+    emit sidetone(chunk);
+    cwMemPlaying = true;
+    cwMemAwaitTx = false;
+
+    int ms = cwMemoryUnits(chunk) * 1200 / qMax(4, cwMemWpm);
+    qInfo(logRig()).noquote() << QString("CW memory: playing \"%1\" (%2 ms at %3 WPM), %4 characters waiting")
+                                .arg(QString(chunk)).arg(ms).arg(cwMemWpm).arg(cwMemPending.size());
+    // Break-in drops TX between words, so TX0 means the end only after the
+    // estimate has run out (it ran a little long on the radio).
+    cwMemTimer->start(ms + 300);
+}
+
+void yaesuCommander::cwMemoryTxStatus(bool transmitting)
+{
+    if (transmitting) return;                // still keying: the timer asks again
+    cwMemAwaitTx = false;
+    cwMemPlaying = false;
+    cwMemTimer->stop();
+    if (!cwMemPending.isEmpty())
+        cwMemoryPump();
 }
 
 bool yaesuCommander::parseMemory(QByteArray d,QVector<memParserFormat>* memParser, memoryType* mem)
@@ -1778,6 +1910,14 @@ void yaesuCommander::receiveCommand(funcs func, QVariant value, uchar receiver)
     //qInfo() << "requested command:" << funcString[func];
 
     funcType cmd = getCommand(func,payload,val,receiver);
+
+    if (func == funcKeySpeed && value.isValid() && cmd.cmd != funcNone)
+        cwMemWpm = qMax(4, value.toInt());
+
+    if (func == funcSendCW && cmd.cmd != funcNone && cmd.data == "KM1" && value.isValid()) {
+        cwMemorySend(value.value<QString>());
+        return;
+    }
 
     if (func == funcAfGain && value.isValid() && usingNativeLAN) {
         // Ignore the AF Gain command, just queue it for processing

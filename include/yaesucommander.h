@@ -3,6 +3,8 @@
 #include "rigcommander.h"
 #include "rtpaudio.h"
 #include <QSerialPort>
+#include <QTimer>
+#include <QElapsedTimer>
 #include <ft4222handler.h>
 
 #include "yaesuudpcontrol.h"
@@ -78,6 +80,23 @@ private:
     void commonSetup();
     void determineRigCaps();
     funcType getCommand(funcs func, QByteArray &payload, int value, uchar receiver=0);
+
+    // CW text by message memory (FT-991A). The radio takes no free-text KY, so
+    // each piece of text is stored in message memory 1 (KM1<text>}) and played
+    // with KY6. The rig file says so with a Send CW command whose string is KM1.
+    // The radio has no CAT stop for a playing message (KY0, TX0, KR0, BI, MD and
+    // FA were all tried on the air, 2026-12-20), and a second KY6 restarts it,
+    // so a stop drops what is not yet played and the current part plays out.
+    void cwMemorySend(const QString &text);
+    void cwMemoryPump();
+    void cwMemoryTxStatus(bool transmitting);
+    static int cwMemoryUnits(const QString &text);
+    QString cwMemPending;
+    bool cwMemPlaying = false;     // a KY6 went out and the radio may still be playing
+    bool cwMemAwaitTx = false;     // the estimate has run out, waiting for TX0
+    int cwMemWpm = 20;             // from KS, read or set
+    QTimer *cwMemTimer = Q_NULLPTR;
+    QElapsedTimer cwMemLastText;   // when text last arrived
     bool parseMemory(QByteArray data, QVector<memParserFormat>* memParser, memoryType* mem);
 
     mutable QMutex serialMutex;
