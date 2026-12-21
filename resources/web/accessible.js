@@ -589,7 +589,7 @@
     // follows the radio's own key-up is not said a second time.
     var quietRxUntil = 0;
     var stopNote = '';   // a hook's word on what it could not stop at once
-    function stopAll() {
+    function stopAll(silentIfNothing) {
         var stopped = false;
         stopNote = '';
         stopHooks.forEach(function (f) { if (f()) stopped = true; });
@@ -604,15 +604,19 @@
             announce('Stopped sending. Receiving.', true);
         } else if (keyed) {
             // setTx says "Receiving" when the radio reports it
-        } else {
+        } else if (!silentIfNothing) {
             announce('Nothing to stop. Receiving.', true);
         }
     }
 
-    var rxSayTimer = null;   // CW: "Receiving" waits out a break-in gap
+    var rxSayTimer = null;   // CW text: "Receiving" waits out a break-in gap
+    var txByPtt = false;     // this key-down came from the Transmit button / Alt+Shift+T
+    var cwTextAt = 0;        // when CW text last went to the radio
     function setTx(tx) {
         if (tx === S.tx) return;
         S.tx = tx;
+        var byPtt = txByPtt;
+        if (tx) txByPtt = pttSentHere;
         if (!tx) { stopTxTimer(); pttSentHere = false; }
         var quiet = !tx && Date.now() <= quietRxUntil;
         if (!tx) quietRxUntil = 0;
@@ -624,7 +628,7 @@
             // In CW the gate lets a key through without audio or a microphone
             // (the radio's keyer makes the signal), so say why it keyed.
             announce(isCw() ? 'Transmitting, CW' : 'Transmitting', true);
-        } else if (!quiet && isCw()) {
+        } else if (!quiet && isCw() && !byPtt && Date.now() - cwTextAt < 120000) {
             if (rxSayTimer) clearTimeout(rxSayTimer);
             rxSayTimer = setTimeout(function () { rxSayTimer = null; if (!S.tx) announce('Receiving', true); }, 900);
         } else if (!quiet) {
@@ -1321,8 +1325,11 @@
         var left = cwKeyer.pendingText().replace(/\s+/g, ' ').trim();
         $('cwState').textContent = busy ? 'Sending: ' + left : 'Idle';
         $('cwStopBtn').disabled = !busy;
-        if (cw.wasBusy && !busy) announce('Sent');
-        cw.wasBusy = busy;
+        // After a cut, what the radio already had still plays out: not "Sent",
+        // and not something a second stop can stop.
+        if (cw.wasBusy && !busy && !cw.cut) announce('Sent');
+        if (!busy) cw.cut = false;
+        cw.wasBusy = busy && !cw.cut;
     }
     function applyCwInfo(msg) {
         if (msg.manufacturer !== undefined) S.manufacturer = msg.manufacturer;
@@ -1360,13 +1367,16 @@
         var why = refusal('sendCW');
         if (why) { announce(why, true); return false; }
         if (!cw.speedSent) { send({ cmd: 'setCWSpeed', wpm: cw.speed }); cw.speedSent = true; }
+        cw.cut = false;
+        cwTextAt = Date.now();
         if (!cwKeyer.sendText(text + ' ')) { announce('Nothing in that line can be sent in Morse.', true); return false; }
         announce('Sending');
         return true;
     }
     var CW_PLAYS_OUT = "Can't stop the radio mid-message. Stopping after this part.";
+    function cwStoppable() { return cwBusy() && !cw.cut; }
     function cwStop() {
-        cw.wasBusy = false;   // stopped, not "Sent"
+        cw.wasBusy = false; cw.cut = true;   // stopped, not "Sent"
         cwKeyer.cut();
         announce(cw.playsOut ? CW_PLAYS_OUT : 'Stopped', true);
     }
@@ -1378,11 +1388,11 @@
         e.preventDefault();
         if (cwSendText($('cwText').value)) $('cwText').value = '';
     });
-    $('cwStopBtn').addEventListener('click', function () { if (cwBusy()) cwStop(); });
+    $('cwStopBtn').addEventListener('click', function () { if (cwStoppable()) cwStop(); });
     // Alt+Shift+X (stopAll) cuts a CW line too; stopAll says what stopped.
     stopHooks.push(function () {
-        if (!cwBusy()) return false;
-        cw.wasBusy = false;
+        if (!cwStoppable()) return false;
+        cw.wasBusy = false; cw.cut = true;
         cwKeyer.cut();
         if (cw.playsOut) stopNote = CW_PLAYS_OUT;
         return true;
@@ -1617,8 +1627,10 @@
 
     document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape') {
-            if (S.tx || pttSentHere) { e.preventDefault(); unkey(); }
-            if (cwBusy()) { e.preventDefault(); cwStop(); }
+            // The same stop as Alt+Shift+X, one announcement; a stray Escape
+            // (closing a list, leaving a field) with nothing going says nothing.
+            if (e.repeat) return;
+            if (S.tx || pttSentHere || cwStoppable()) { e.preventDefault(); stopAll(true); }
             return;
         }
         if (!(e.altKey && e.shiftKey) || e.ctrlKey || e.metaKey) return;
