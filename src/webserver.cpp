@@ -4804,6 +4804,8 @@ QJsonObject webServer::buildInfoJson() const
         // status read without one — tunerRejected tracks that.
         info["hasTuner"] = rigCaps->commands.contains(funcTunerStatus) && !tunerRejected;
         info["hasBreakIn"] = rigCaps->commands.contains(funcBreakIn);
+        info["hasCwSend"] = rigCaps->commands.contains(funcSendCW);
+        info["cwStopPlaysOut"] = rigCaps->commands.value(funcSendCW).data == "KM1";
         info["hasCompressor"] = rigCaps->commands.contains(funcCompressor);
         info["hasCompLevel"] = rigCaps->commands.contains(funcCompressorLevel);
         info["hasTxBandwidth"] = rigCaps->commands.contains(funcSSBTXBandwidth);

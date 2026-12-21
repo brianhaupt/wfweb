@@ -561,9 +561,13 @@
         stopHooks.forEach(function (f) { if (f()) stopped = true; });
         var keyed = S.tx || pttSentHere;
         if (keyed) unkey();
-        if (stopped) {
+        if (stopped && stopNote) {
+            // The radio is still sending the part it has: say so, and let
+            // setTx say "Receiving" when it really ends.
+            announce(stopNote, true);
+        } else if (stopped) {
             quietRxUntil = Date.now() + 3000;
-            announce((stopNote ? stopNote + ' ' : 'Stopped sending. ') + 'Receiving.', true);
+            announce('Stopped sending. Receiving.', true);
         } else if (keyed) {
             // setTx says "Receiving" when the radio reports it
         } else {
@@ -571,14 +575,27 @@
         }
     }
 
+    var rxSayTimer = null;   // CW: "Receiving" waits out a break-in gap
     function setTx(tx) {
         if (tx === S.tx) return;
         S.tx = tx;
         if (!tx) { stopTxTimer(); pttSentHere = false; }
-        // In CW the gate lets a key through without audio or a microphone (the
-        // radio's keyer makes the signal), so say why it keyed.
-        if (tx || Date.now() > quietRxUntil) announce(tx ? (isCw() ? 'Transmitting, CW' : 'Transmitting') : 'Receiving', true);
+        var quiet = !tx && Date.now() <= quietRxUntil;
         if (!tx) quietRxUntil = 0;
+        if (tx && rxSayTimer) {
+            // Back on the air within a break-in gap between words: "Receiving"
+            // was never said, so neither is "Transmitting" again.
+            clearTimeout(rxSayTimer); rxSayTimer = null;
+        } else if (tx) {
+            // In CW the gate lets a key through without audio or a microphone
+            // (the radio's keyer makes the signal), so say why it keyed.
+            announce(isCw() ? 'Transmitting, CW' : 'Transmitting', true);
+        } else if (!quiet && isCw()) {
+            if (rxSayTimer) clearTimeout(rxSayTimer);
+            rxSayTimer = setTimeout(function () { rxSayTimer = null; if (!S.tx) announce('Receiving', true); }, 900);
+        } else if (!quiet) {
+            announce('Receiving', true);
+        }
         renderTx();
         $('meterText').textContent = meterSentence();
     }
@@ -1285,7 +1302,13 @@
         }
         $('cwSpeed').value = cw.speed;
         if (msg.hasCwSend !== undefined) cw.canSend = !!msg.hasCwSend;
-        if (msg.cwStopPlaysOut !== undefined) cw.playsOut = !!msg.cwStopPlaysOut;
+        if (msg.cwStopPlaysOut !== undefined) {
+            cw.playsOut = !!msg.cwStopPlaysOut;
+            // Message memory: the driver takes the whole line and splits it at
+            // words into the radio's 50-character messages; 20-byte frames
+            // would each become a message of their own, with a gap between.
+            cwKeyer.frameChars = cw.playsOut ? 400 : 20;
+        }
         if (msg.cwMacros !== undefined) adoptCwMacros(msg.cwMacros, msg.cwMacroLabels);
         if (msg.stationCallsign !== undefined) setMyCall(msg.stationCallsign || '');
     }
@@ -1566,6 +1589,8 @@
         }
         if (!(e.altKey && e.shiftKey) || e.ctrlKey || e.metaKey) return;
         var k = chordKey(e);
+        // A chord held down repeats: one stop, one key, one macro per press.
+        if (e.repeat && /^(KeyX|KeyT|Digit)/.test(k)) { e.preventDefault(); e.stopPropagation(); return; }
         var handled = true;
         if (k === 'KeyF') announce(formatFreq(S.freq) + ', ' + (S.mode || 'mode unknown') + ', ' + (S.vfo === 'MEM' ? 'memory' : 'VFO ' + S.vfo) + (S.split ? ', split' : ''));
         else if (k === 'KeyS') announce(meterSentence());
