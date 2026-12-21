@@ -5,6 +5,19 @@
 #include "logcategories.h"
 #include "printhex.h"
 
+// A Yaesu mode register is the mode's CAT character ('1'..'9', 'A'..'E'),
+// while the rig file's Widths\N\Bands mask has one bit per mode by its
+// hex value (0006 = LSB and USB). Shifting by the character itself
+// ('3' = 51) matched no width on any Yaesu file.
+static int yaesuModeBit(uchar reg)
+{
+    if (reg >= '0' && reg <= '9') return reg - '0';
+    if (reg >= 'A' && reg <= 'F') return reg - 'A' + 10;
+    if (reg >= 'a' && reg <= 'f') return reg - 'a' + 10;
+    return reg < 16 ? reg : 31;
+}
+
+
 // Copyright 2017-2024 Elliott H. Liggett W6EL and Phil E. Taylor M0VSE
 
 // This file parses data from the radio and also forms commands to the radio.
@@ -790,7 +803,7 @@ void yaesuCommander::parseData(QByteArray data)
             auto m = queue->getCache(rigCaps.commands.contains(funcSelectedMode)?funcSelectedMode:funcMode,receiver).value.value<modeInfo>();
             for (const auto& w: rigCaps.widths)
             {
-                if ((w.bands >> m.reg) & 0x01)
+                if ((w.bands >> yaesuModeBit(m.reg)) & 0x01)
                 {
                     if (v == w.num)
                     {
@@ -2093,7 +2106,7 @@ void yaesuCommander::receiveCommand(funcs func, QVariant value, uchar receiver)
                     auto m = queue->getCache(rigCaps.commands.contains(funcSelectedMode)?funcSelectedMode:funcMode,receiver).value.value<modeInfo>();
                     for (const auto& w: rigCaps.widths)
                     {
-                        if ((w.bands >> m.reg) & 0x01 )
+                        if ((w.bands >> yaesuModeBit(m.reg)) & 0x01)
                         {
                             if (w.hz >= width) {
                                 payload.append(QString::number(w.num).rightJustified(cmd.bytes, QChar('0')).toLatin1());
