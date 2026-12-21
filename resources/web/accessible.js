@@ -1221,7 +1221,7 @@
         stopRig: function () { send({ cmd: 'stopCW' }); },
         onChange: function () { renderCwState(); }
     });
-    function isCwMode() { return S.mode === 'CW' || S.mode === 'CW-R'; }
+    function isCwMode() { return isCw(); }
     function cwBusy() {
         for (var i = 0; i < cwKeyer.characters.length; i++) if (cwKeyer.characters[i].status !== 'sent') return true;
         return false;
