@@ -549,11 +549,24 @@
     // transmit until a second Escape). It stops only this page's own
     // transmission, so it needs no seat.
     var stopHooks = [];         // more senders add a function returning true if it stopped something
+    // It does every part that applies: cuts what a sender is sending, then
+    // unkeys. While the radio's keyer sends CW the radio reports transmit, so
+    // both are true then; one sentence says it all, and the "Receiving" that
+    // follows the radio's own key-up is not said a second time.
+    var quietRxUntil = 0;
     function stopAll() {
         var stopped = false;
         stopHooks.forEach(function (f) { if (f()) stopped = true; });
-        if (S.tx || pttSentHere) { unkey(); return; }   // setTx says "Receiving"
-        announce(stopped ? 'Stopped. Receiving.' : 'Nothing to stop. Receiving.', true);
+        var keyed = S.tx || pttSentHere;
+        if (keyed) unkey();
+        if (stopped) {
+            quietRxUntil = Date.now() + 3000;
+            announce('Stopped sending. Receiving.', true);
+        } else if (keyed) {
+            // setTx says "Receiving" when the radio reports it
+        } else {
+            announce('Nothing to stop. Receiving.', true);
+        }
     }
 
     function setTx(tx) {
@@ -562,7 +575,8 @@
         if (!tx) { stopTxTimer(); pttSentHere = false; }
         // In CW the gate lets a key through without audio or a microphone (the
         // radio's keyer makes the signal), so say why it keyed.
-        announce(tx ? (isCw() ? 'Transmitting, CW' : 'Transmitting') : 'Receiving', true);
+        if (tx || Date.now() > quietRxUntil) announce(tx ? (isCw() ? 'Transmitting, CW' : 'Transmitting') : 'Receiving', true);
+        if (!tx) quietRxUntil = 0;
         renderTx();
         $('meterText').textContent = meterSentence();
     }
