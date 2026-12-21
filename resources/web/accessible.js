@@ -639,9 +639,12 @@
     }
     function renderTx() {
         var on = S.tx || pttSentHere;
-        $('txState').textContent = S.tx ? 'Transmitting' : 'Receiving';
+        // Write only what changed: a needless DOM write near an announcement
+        // was a suspect for NVDA reading the stop twice.
+        var t = S.tx ? 'Transmitting' : 'Receiving';
+        if ($('txState').textContent !== t) $('txState').textContent = t;
         $('txState').className = S.tx ? 'on' : '';
-        $('pttBtn').setAttribute('aria-pressed', String(on));
+        if ($('pttBtn').getAttribute('aria-pressed') !== String(on)) $('pttBtn').setAttribute('aria-pressed', String(on));
     }
     $('pttBtn').addEventListener('click', togglePtt);
     window.addEventListener('pagehide', function () { if (pttSentHere) transport.sendCommand({ cmd: 'setPTT', value: false }); });
