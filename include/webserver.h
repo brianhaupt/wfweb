@@ -1232,6 +1232,7 @@ private:
     void agcFollowMode(const cacheItem &item);
     void addBandCaps(QJsonObject &o) const;
     void addTxMeterCaps(QJsonObject &o) const;
+    void addLevelRanges(QJsonObject &o) const;
     void addTxMeterReadings(QJsonObject &o) const;
     void applyTxMeterPoll();
     void addToneStatus(QJsonObject &o);

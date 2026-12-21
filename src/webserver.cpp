@@ -682,6 +682,7 @@ void webServer::receiveRigCaps(rigCapabilities *caps)
         addToneCaps(obj);
         addBandCaps(obj);
         addTxMeterCaps(obj);
+        addLevelRanges(obj);
         // A new rig may not have the meter the previous selection named.
         if (txMeterFunc != funcNone && !rigCaps->commands.contains(txMeterFunc))
             txMeterFunc = funcNone;
@@ -4813,6 +4814,7 @@ QJsonObject webServer::buildInfoJson() const
         addToneCaps(info);
         addBandCaps(info);
         addTxMeterCaps(info);
+        addLevelRanges(info);
         if (!rigCaps->scopeCenterSpans.empty()) {
             QJsonArray spans;
             for (const centerSpanData &s : rigCaps->scopeCenterSpans) {
@@ -6585,6 +6587,38 @@ void webServer::addTxMeterCaps(QJsonObject &o) const
             o["cwSpeedRange"] = r;
         }
     }
+}
+
+// Each level's raw range from the rig file, so a page maps its slider to
+// what this radio takes instead of assuming Icom's 0..255. Yaesu and Kenwood
+// use their own scales: the FT-991A's RF power is PC005..PC100 in watts, and
+// its squelch and mic gain run 0..100. Their RF power is watts, so the page
+// can say "5 watts" where an Icom level can only say a percent.
+void webServer::addLevelRanges(QJsonObject &o) const
+{
+    if (!rigCaps) return;
+    const struct { const char *key; funcs f; } levels[] = {
+        { "afGain",  funcAfGain },
+        { "rfGain",  funcRfGain },
+        { "squelch", funcSquelch },
+        { "rfPower", funcRFPower },
+        { "micGain", micLevelFunc() },
+    };
+    QJsonObject ranges;
+    for (const auto &l : levels) {
+        if (!rigCaps->commands.contains(l.f)) continue;
+        const funcType &c = rigCaps->commands[l.f];
+        if (c.maxVal <= c.minVal) continue;
+        QJsonObject r;
+        r["min"] = c.minVal;
+        r["max"] = c.maxVal;
+        ranges[l.key] = r;
+    }
+    if (ranges.isEmpty()) return;
+    o["levelRanges"] = ranges;
+    if (ranges.contains("rfPower") && (rigCaps->manufacturer == manufYaesu
+                                       || rigCaps->manufacturer == manufKenwood))
+        o["rfPowerUnit"] = "W";
 }
 
 // The cached reading of whichever optional meter is currently polled. Only

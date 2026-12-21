@@ -79,8 +79,23 @@
         return 'S9 plus ' + Math.round(Math.min(60, db)) + ' dB';
     }
 
-    function pctOf(raw) { return Math.round((raw || 0) / 255 * 100); }
-    function rawOf(pct) { return Math.round(pct / 100 * 255); }
+    // A level's raw range on the wire: 0..255 unless the rig file says
+    // otherwise (rigInfo.levelRanges). RF power in watts (rfPowerUnit "W",
+    // Yaesu and Kenwood) is shown and sent as watts, not a percent.
+    var levelRange = {};
+    var powerInWatts = false;
+    function rangeOf(id) { return levelRange[id] || { min: 0, max: 255 }; }
+    function inWatts(id) { return id === 'rfPower' && powerInWatts; }
+    function pctOf(raw, id) {
+        var r = rangeOf(id);
+        var p = Math.round(((raw || 0) - r.min) / (r.max - r.min) * 100);
+        return Math.max(0, Math.min(100, p));
+    }
+    function rawOf(pct, id) {
+        var r = rangeOf(id);
+        return Math.round(r.min + pct / 100 * (r.max - r.min));
+    }
+    function levelText(id, v) { return v + (inWatts(id) ? ' watts' : ' percent'); }
 
     // ------------------------------------------------------------------
     // State, as the server last told it
@@ -184,6 +199,7 @@
         if (msg.model) S.model = msg.model;
         if (msg.modes) { S.modes = msg.modes.slice(); renderModes(); }
         if (msg.filters) { S.filters = msg.filters.slice(); renderFilters(); }
+        if (msg.levelRanges !== undefined) applyLevelRanges(msg);
         if (msg.audioAvailable) { S.audioAvailable = true; S.audioRate = msg.audioSampleRate || 48000; }
         if (msg.txAudioAvailable !== undefined) S.txAudioAvailable = !!msg.txAudioAvailable;
         renderAudio();
@@ -461,21 +477,39 @@
     // Levels: 0-255 on the wire, percent on the page
     // ------------------------------------------------------------------
     var levelTouched = {};
+    function applyLevelRanges(msg) {
+        levelRange = {};
+        Object.keys(msg.levelRanges || {}).forEach(function (k) {
+            var r = msg.levelRanges[k];
+            if (r && r.max > r.min) levelRange[k] = { min: r.min | 0, max: r.max | 0 };
+        });
+        powerInWatts = msg.rfPowerUnit === 'W' && !!levelRange.rfPower;
+        var el = $('rfPower');
+        if (powerInWatts) {
+            // The slider is the radio's own watts: arrows step 1 W, Page Up/Down 10 W.
+            el.min = levelRange.rfPower.min; el.max = levelRange.rfPower.max;
+        } else {
+            el.min = 0; el.max = 100;
+        }
+        el.setAttribute('aria-valuetext', levelText('rfPower', el.value));
+    }
     function setLevel(id, raw) {
         var el = $(id);
         if (!el) return;
         // Leave a slider alone while the operator is moving it.
         if (document.activeElement === el && Date.now() - (levelTouched[id] || 0) < 1500) return;
-        el.value = pctOf(raw);
-        el.setAttribute('aria-valuetext', pctOf(raw) + ' percent');
+        var v = inWatts(id) ? raw : pctOf(raw, id);
+        el.value = v;
+        el.setAttribute('aria-valuetext', levelText(id, el.value));
     }
     ['afGain', 'rfGain', 'squelch', 'rfPower', 'micGain'].forEach(function (id) {
         var el = $(id);
-        el.setAttribute('aria-valuetext', el.value + ' percent');
+        el.setAttribute('aria-valuetext', levelText(id, el.value));
         el.addEventListener('input', function () {
             levelTouched[id] = Date.now();
-            el.setAttribute('aria-valuetext', el.value + ' percent');
-            throttledSend(id, { cmd: el.dataset.cmd, value: rawOf(parseInt(el.value, 10)) });
+            el.setAttribute('aria-valuetext', levelText(id, el.value));
+            var v = parseInt(el.value, 10);
+            throttledSend(id, { cmd: el.dataset.cmd, value: inWatts(id) ? v : rawOf(v, id) });
         });
     });
 
