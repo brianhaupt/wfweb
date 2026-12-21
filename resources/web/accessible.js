@@ -1169,17 +1169,20 @@
         fillSelect($('attSel'), atts, R.att, offName, force);
         fillSelect($('agcSel'), R.agcModes, R.agc, null, force);
     }
-    // Preamp and attenuator are one or the other, as on the radio.
+    // Preamp and attenuator are one or the other on Icom radios. The FT-991A
+    // keeps AMP 1 with ATT on (read back over CAT, 2026-12-20), so a Yaesu
+    // keeps both as set.
+    function rxExclusive() { return cw.keyerType === 'icom' || S.manufacturer !== 'Yaesu'; }
     $('preampSel').addEventListener('change', function () {
         var v = parseInt($('preampSel').value, 10);
         if (v === R.preamp) return;
-        if (v > 0 && R.att > 0 && send({ cmd: 'setAttenuator', value: 0 }) === false) { renderRxSettings(true); return; }
+        if (v > 0 && R.att > 0 && rxExclusive() && send({ cmd: 'setAttenuator', value: 0 }) === false) { renderRxSettings(true); return; }
         if (send({ cmd: 'setPreamp', value: v }) === false) renderRxSettings(true);
     });
     $('attSel').addEventListener('change', function () {
         var v = parseInt($('attSel').value, 10);
         if (v === R.att) return;
-        if (v > 0 && R.preamp > 0 && send({ cmd: 'setPreamp', value: 0 }) === false) { renderRxSettings(true); return; }
+        if (v > 0 && R.preamp > 0 && rxExclusive() && send({ cmd: 'setPreamp', value: 0 }) === false) { renderRxSettings(true); return; }
         if (send({ cmd: 'setAttenuator', value: v }) === false) renderRxSettings(true);
     });
     $('agcSel').addEventListener('change', function () {
@@ -1271,6 +1274,7 @@
         cw.wasBusy = busy;
     }
     function applyCwInfo(msg) {
+        if (msg.manufacturer !== undefined) S.manufacturer = msg.manufacturer;
         if (msg.manufacturer !== undefined) cw.keyerType = msg.manufacturer === 'Icom' ? 'icom' : 'ideal';
         var r = msg.cwSpeedRange;
         // A max above 100 is a raw 0..255 level range from an old rig file, not WPM.
