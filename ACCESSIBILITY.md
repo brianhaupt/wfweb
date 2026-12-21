@@ -83,6 +83,9 @@ yet either.
    its button and description say), or CW sent from the CW section (Send,
    a macro button or `Alt+Shift+1`-`0`, in CW mode only). Escape always unkeys. No plain key does
    anything.
+   The Transmit button and `Alt+Shift+T` refuse outside CW until receive
+   audio and the microphone are on. In CW they key without either, since
+   the radio's keyer makes the signal, and the page says "Transmitting, CW".
 5. **Same protocol as index.html.** The page sends the same commands and
    reads the same messages. When a handler here follows one in index.html,
    the comment names it.
