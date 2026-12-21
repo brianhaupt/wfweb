@@ -817,8 +817,12 @@ void yaesuCommander::parseData(QByteArray data)
         case funcMeterType:
             // We don't use this but it saves getting a log message.
             break;
-        case funcRitStatus:
         case funcMonitor:
+            // The whole field: the FT-991A answers ML0 with three digits
+            // (ML0001 = on), whose first digit is always 0.
+            value.setValue<bool>(d.mid(0, type.bytes > 0 ? type.bytes : 1).toUShort() != 0);
+            break;
+        case funcRitStatus:
         case funcCompressor:
         case funcVox:
         case funcRepeaterTone:

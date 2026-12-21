@@ -102,7 +102,7 @@
     // ------------------------------------------------------------------
     var S = {
         connected: false, everConnected: false, rigUp: false, model: '', name: '',
-        freq: 0, vfoA: 0, vfoB: 0, vfo: 'A', mode: '', modes: [], filter: null, filters: [],
+        freq: 0, vfoA: 0, vfoB: 0, vfo: 'A', mode: '', modes: [], filter: null, filters: [], width: null,
         split: false, tx: false, sMeter: null, power: null, swr: null, powerOn: true,
         audioAvailable: false, audioRate: 48000, audioOn: false, txAudioAvailable: false
     };
@@ -317,6 +317,7 @@
         applyVfo(msg);
         if (msg.mode !== undefined) setMode(msg.mode);
         if (msg.filter !== undefined) setFilter(msg.filter);
+        if (msg.filterWidth !== undefined) setWidth(msg.filterWidth);
         if (msg.split !== undefined) { S.split = !!msg.split; renderVfo(); }
         if (msg.transmitting !== undefined) setTx(!!msg.transmitting);
         ['afGain', 'rfGain', 'squelch', 'rfPower', 'micGain'].forEach(function (k) {
@@ -449,7 +450,24 @@
         for (var i = 0; i < S.filters.length; i++) if (S.filters[i].num === num) return S.filters[i].name || ('Filter ' + num);
         return 'Filter ' + num;
     }
+    // A radio with no filter list in its rig file (the Yaesus) reports the
+    // passband width instead: show that, read-only, rather than FIL1-3 the
+    // radio does not have.
+    function setWidth(hz) {
+        hz = hz | 0;
+        var had = S.width;
+        S.width = hz > 0 ? hz : null;
+        renderWidth();
+        if (had && S.width && had !== S.width && $('optMode').checked) announce('Width ' + S.width + ' hertz');
+    }
+    function renderWidth() {
+        var byWidth = !S.filters.length && !!S.width;
+        $('filterField').hidden = byWidth;
+        $('widthField').hidden = !byWidth;
+        if (S.width) $('widthText').textContent = S.width + ' Hz';
+    }
     function renderFilters() {
+        renderWidth();
         var sel = $('filterSel');
         sel.innerHTML = '';
         var list = S.filters.length ? S.filters : [{ num: 1, name: 'FIL1' }, { num: 2, name: 'FIL2' }, { num: 3, name: 'FIL3' }];
