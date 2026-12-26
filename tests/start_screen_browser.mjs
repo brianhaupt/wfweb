@@ -11,6 +11,8 @@
 //    PTT and the arrows tuned;
 //  - Tab, modifiers, function keys and Escape leave it up, as do the links
 //    and "Tell a friend", which copies the project's address, never ours;
+//  - the link to the accessible page is the first Tab stop, and is seen only
+//    while it has the focus: the card is the same without it;
 //  - once it is gone the keys are the page's again.
 //
 // Needs playwright-core and a Chromium (found like agc_browser.mjs);
@@ -117,6 +119,20 @@ try {
   if (shots) await p.screenshot({ path: path.join(shots, 'start-desktop.png') });
   const f0 = first.freq;
 
+  // ---- the skip link to the accessible page --------------------------------
+  const skip = () => p.evaluate(() => {
+    const a = document.getElementById('startA11y'), r = a.getBoundingClientRect(), c = document.querySelector('#startupOverlay .start-card').getBoundingClientRect();
+    return { focused: document.activeElement === a, w: r.width, h: r.height, clip: getComputedStyle(a).clipPath,
+             inCard: r.left >= c.left && r.right <= c.right && r.top >= c.top, card: [c.left, c.top, c.width, c.height].map(Math.round).join() };
+  });
+  const hidden = await skip();
+  check(!hidden.focused && hidden.w <= 1 && hidden.h <= 1 && hidden.clip === 'inset(50%)', `the accessible page's link is not seen without focus (${JSON.stringify(hidden)})`);
+  await p.keyboard.press('Tab');
+  const shown = await skip();
+  check(shown.focused && shown.w > 100 && shown.h > 15 && shown.clip === 'none' && shown.inCard, `the first Tab stops on it and shows it (${JSON.stringify(shown)})`);
+  check(shown.card === hidden.card, `the card does not move for it (${hidden.card} -> ${shown.card})`);
+  if (shots) await p.screenshot({ path: path.join(shots, 'start-skip-link.png') });
+
   for (const k of ['Shift', 'Tab', 'Escape', 'F2']) await p.keyboard.press(k);
   check(await up(p), 'Shift, Tab, Escape and F2 leave the sheet up');
   check(!(await state(p)).sent.includes('setPTT'), 'none of them keyed');
@@ -179,6 +195,14 @@ try {
   await p.waitForTimeout(800);
   s = await state(p);
   check(!(await up(p)) && audioOn(s), `#startBtn starts (ctx ${s.ctx})`);
+  await p.context().close();
+
+  // ---- Enter on the skip link ----------------------------------------------
+  p = await fresh();
+  await p.keyboard.press('Tab');
+  await p.keyboard.press('Enter');
+  await p.waitForURL(/\/accessible\.html$/, { timeout: 10000 }).catch(() => {});
+  check(/\/accessible\.html$/.test(p.url()), `Tab, Enter opens the accessible page (at ${p.url()})`);
   await p.context().close();
 
   // ---- phone ---------------------------------------------------------------
