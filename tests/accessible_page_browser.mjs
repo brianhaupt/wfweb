@@ -6,6 +6,8 @@
 //  - Space, the arrows and letters on the page send nothing to the radio;
 //  - frequency box, tuning chords, mode list and a level slider reach the
 //    radio, and the changes are spoken (the two live regions);
+//  - swap, copy and split are spoken as the radio reports them, and are not
+//    offered on a radio without them;
 //  - Transmit is refused in voice until audio is on; in CW it keys, and
 //    Escape, Alt+Shift+T and Alt+Shift+X each bring the radio back.
 // `axe` - axe-core finds no WCAG 2.1 A / AA or best-practice violation, dark
@@ -151,6 +153,42 @@ async function controls() {
   check(await until(async () => (await text('freqText')) === '7.041 MHz'), `Alt+Shift+Up tunes one step from inside the box (got "${await text('freqText')}")`);
   await page.keyboard.press('Alt+Shift+ArrowDown');
   check(await until(async () => (await text('freqText')) === '7.040 MHz'), 'Alt+Shift+Down tunes back');
+
+  // ---- VFO B, copy, swap, split: what is said is what the radio did ---------
+  const press = async (id, re, what) => {
+    await forget();
+    await page.focus('#' + id); await page.keyboard.press('Enter');
+    check(await spoke(re), `${what} (${await said()})`);
+  };
+  const vfoLine = () => text('vfoText');
+  await press('vfoBBtn', /VFO B/, 'VFO B is spoken');
+  await setFreq('7.100');
+  check(await until(async () => /VFO B\. VFO A is 7\.040 MHz/.test(await vfoLine())), `B tunes and A stays (got "${await vfoLine()}")`);
+  await press('swapBtn', /Swapped A and B/, 'a swap is spoken once the radio shows it');
+  await press('swapBtn', /Swapped A and B/, 'and back');
+  await press('equalBtn', /Copied B to A/, 'with B in use, the copy is B to A');
+  await press('vfoABtn', /VFO A/, 'VFO A is spoken');
+  await setFreq('7.040');
+  check(await until(async () => /VFO A\. VFO B is 7\.100 MHz/.test(await vfoLine())), `A tunes and B stays (got "${await vfoLine()}")`);
+  await press('equalBtn', /Copied A to B/, 'with A in use, the copy is A to B');
+  await press('splitBtn', /Split on/, 'split on is spoken');
+  check(await page.getAttribute('#splitBtn', 'aria-pressed') === 'true', 'and the button shows it');
+  await press('splitBtn', /Split off/, 'split off is spoken');
+  check(await page.getAttribute('#splitBtn', 'aria-pressed') === 'false', 'and the button shows it');
+
+  // The same page on a radio that has no swap and no split (TS-590SG).
+  const bare = await ctx.newPage();
+  await bare.routeWebSocket(/.*/, ws => {
+    const server = ws.connectToServer();
+    server.onMessage(m => {
+      if (typeof m === 'string' && /"type":"rig(Info|Connected)"/.test(m)) m = JSON.stringify({ ...JSON.parse(m), hasSplit: false, hasVfoSwap: false });
+      ws.send(m);
+    });
+  });
+  await bare.goto(URL_);
+  check(await until(async () => await bare.isHidden('#splitBtn') && await bare.isHidden('#swapBtn') && await bare.isVisible('#equalBtn')),
+        'a radio without swap and split is not offered them');
+  await bare.close();
 
   // ---- a level, by keyboard ------------------------------------------------
   await forget();
