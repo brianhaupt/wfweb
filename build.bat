@@ -203,10 +203,9 @@ exit /b 0
 :: ---------------------------------------------------------------
 
 :patch_rade_headers
-:: Patch rade_api.h for MSVC: with RADE_STATIC defined (wfweb.pro) RADE_EXPORT
-:: is empty; upstream's Windows form is for a MinGW DLL.
+:: Patch RADE's two public headers for MSVC: with RADE_STATIC defined
+:: (wfweb.pro) RADE_EXPORT is empty; upstream's Windows form is for a MinGW DLL.
 :: Uses PowerShell to avoid parenthesis-escaping issues in cmd.exe if-blocks.
 :: Idempotent - skips a file already patched.
-set RADE_API_H=%RADAE_DIR%\src\rade_api.h
-powershell -NoProfile -Command "$api = '%RADE_API_H%'; if (Test-Path $api) { $c = Get-Content $api -Raw; if ($c -notmatch 'RADE_STATIC') { $c = $c -replace '#if IS_BUILDING_RADE_API', \"#if defined(RADE_STATIC)`n#define RADE_EXPORT`n#elif IS_BUILDING_RADE_API\"; Set-Content $api $c -NoNewline; 'Patched rade_api.h' } else { 'rade_api.h already patched' } }" >> %LOG% 2>&1
+for %%H in (rade_api.h rade_speech.h) do powershell -NoProfile -Command "$h = '%RADAE_DIR%\src\%%H'; if (Test-Path $h) { $c = Get-Content $h -Raw; if ($c -notmatch 'RADE_STATIC') { $c = $c -replace '#if IS_BUILDING_RADE_API', \"#if defined(RADE_STATIC)`n#define RADE_EXPORT`n#elif IS_BUILDING_RADE_API\"; Set-Content $h $c -NoNewline; 'Patched %%H' } else { '%%H already patched' } }" >> %LOG% 2>&1
 goto :eof

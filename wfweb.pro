@@ -287,9 +287,10 @@ vocoder.dependency_type = TYPE_C
 vocoder.variable_out = OBJECTS
 vocoder.output = ${QMAKE_VAR_OBJECTS_DIR}${QMAKE_FILE_BASE}$${first(QMAKE_EXT_OBJ)}
 vocoder.commands = $$QMAKE_CC -c $(CFLAGS) -O3 -ffast-math -std=c99 ${QMAKE_FILE_IN} -o ${QMAKE_FILE_OUT}
-# MSVC: its C mode has no `restrict`; /fp:fast is its -ffast-math.  Compiled
-# by CI only.
-win32-msvc*: vocoder.commands = $$QMAKE_CC -c $(CFLAGS) /O2 /fp:fast /Drestrict=__restrict /Fo${QMAKE_FILE_OUT} ${QMAKE_FILE_IN}
+# MSVC: C11 mode for `restrict` (a -D would also rewrite the
+# __declspec(restrict) of its own headers); /fp:fast is its -ffast-math.
+# Compiled by CI only.
+win32-msvc*: vocoder.commands = $$QMAKE_CC -c $(CFLAGS) /O2 /fp:fast /std:c11 /Fo${QMAKE_FILE_OUT} ${QMAKE_FILE_IN}
 QMAKE_EXTRA_COMPILERS += vocoder
 message("Mondrian and NORA enabled ($$MONDRIAN_DIR, $$NORA_DIR)")
 

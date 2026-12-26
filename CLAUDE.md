@@ -1718,7 +1718,7 @@ changed.
   channel (the owner's decision). Run it after any change to `dvmodem.*`,
   `radev2codec.cpp` or the submodule pin.
 - Windows is compile-checked by CI only: `build.bat` / the CI job fetch and
-  patch Opus under MSYS2 (`make build_opus`), patch `rade_api.h` so
+  patch Opus under MSYS2 (`make build_opus`), patch `rade_api.h` and `rade_speech.h` so
   `RADE_STATIC` empties `RADE_EXPORT`, build Opus with MSVC, and
   `wfweb.pro` compiles the RADE sources. Opus's include dirs must come
   ahead of `rade_c/src` (both have a `kiss_fft.h`).
@@ -1797,7 +1797,7 @@ builds. Escher, his third family, is left out (the owner's decision).
   `QMAKE_EXTRA_COMPILERS` entry with the author's flags (`-O3 -ffast-math
   -std=c99`) in every configuration; they are several times slower
   without, and `-ffast-math` must not reach the rest of wfweb. The MSVC
-  variant (`/O2 /fp:fast /Drestrict=__restrict`; the libraries have a
+  variant (`/O2 /fp:fast /std:c11`; the libraries have a
   plain-C fallback for their GCC vector code) has only ever been written,
   **never compiled**. `tools/build-vocoder-wasm.sh` makes
   `wasm/vocoder.{mjs,wasm}` (0.3 MB, all four modes, `-msimd128

@@ -704,15 +704,17 @@ jobs:
           make -j$(nproc) build_opus
 
       # With RADE_STATIC defined (wfweb.pro) RADE_EXPORT is empty; upstream's
-      # Windows form is for a MinGW DLL.
-      - name: Patch rade_api.h for MSVC
+      # Windows form is for a MinGW DLL.  Both public headers define it.
+      - name: Patch RADE headers for MSVC
         shell: pwsh
         run: |
-          $api = "resources\rade_c\src\rade_api.h"
-          (Get-Content $api -Raw) -replace `
-            '#if IS_BUILDING_RADE_API', `
-            "#if defined(RADE_STATIC)`n#define RADE_EXPORT`n#elif IS_BUILDING_RADE_API" `
-            | Set-Content $api
+          foreach ($name in "rade_api.h", "rade_speech.h") {
+            $header = "resources\rade_c\src\$name"
+            (Get-Content $header -Raw) -replace `
+              '#if IS_BUILDING_RADE_API', `
+              "#if defined(RADE_STATIC)`n#define RADE_EXPORT`n#elif IS_BUILDING_RADE_API" `
+              | Set-Content $header
+          }
 
       - name: Build custom Opus (MSVC)
         shell: cmd
@@ -724,7 +726,8 @@ jobs:
         shell: cmd
         run: |
           qmake wfweb.pro CONFIG+=release "VCPKG_DIR=C:/vcpkg/installed/x64-windows" "DEFINES-=FTDI_SUPPORT"
-          nmake release
+          rem /K: go on past a file that fails, so one run shows every error
+          nmake /K release
 
       # Separate Qt Widgets exe that composes wfweb's command line and runs
       # it as a child process (launcher/README.md). Lands next to wfweb.exe.
