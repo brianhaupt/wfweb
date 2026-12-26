@@ -556,7 +556,7 @@ inputs the mic level belongs to), `alcMeter`, `monitor`, `antenna`,
 `duplex` and the tone keys, `pbtInner` / `pbtOuter`, `scopeMode`, the
 `freedv*` and reporter state. Likewise `info` says what the rig has:
 `hasCompressor`, `hasCompLevel`, `hasTxBandwidth`, `hasBreakIn`,
-`hasTuner`, `hasDuplex`, and each band's stacking register `bsr`.
+`hasTuner`, `hasDuplex`, `hasSplit`, `hasVfoSwap`, `hasVfoEqual`, and each band's stacking register `bsr`.
 
 ---
 
