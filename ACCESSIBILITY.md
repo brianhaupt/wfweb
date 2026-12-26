@@ -5,8 +5,9 @@ screen reader (NVDA, JAWS, VoiceOver). It is served next to the standard page:
 
     https://<host>:8080/accessible.html
 
-The standard page's start screen links to it first in reading order. Both
-pages can be open at once, on the same or on different computers, and drive
+The standard page's start screen has a skip link to it: the first thing a
+screen reader finds and the first Tab stop, seen only while it has the focus.
+Both pages can be open at once, on the same or on different computers, and drive
 the same radio: they share the server, the WebSocket, the commands and the
 audio. Nothing in the standard page changes for sighted operators.
 
@@ -62,8 +63,6 @@ compressor and monitor, recording, the station settings, Shared Station first-ti
 administration. The Standalone (browser-only) build has no accessible page
 yet either.
 
-`tests/a11y_parity_gaps.txt` is the exact list, kept by the parity check below.
-
 ## Rules for this page
 
 1. **Real HTML controls, each with a label.** A button, a list, a slider, a
@@ -80,25 +79,12 @@ yet either.
    Outside CW they refuse until receive audio and the microphone are on.
    In CW they key without either, since the radio's keyer makes the
    signal, and the page says "Transmitting, CW".
-5. **Same protocol as index.html.** The page sends the same commands and
-   reads the same messages. When a handler here follows one in index.html,
-   the comment names it.
+5. **A client of the protocol, not a port of index.html.** A feature goes in
+   when it can be built from the server's commands and messages and the modules
+   in `resources/web-shared`. If it needs logic that lives inside index.html,
+   that logic moves to `web-shared` first, in its own pull request, and then
+   both pages use it.
 6. **Plain words.** "Take the seat first" rather than a code or an icon name.
-
-## Keeping up with new features
-
-`tests/a11y_parity.py` reads index.html's `handleMessage()` and the commands
-it sends, and checks which of them the accessible page uses. The ones it
-does not are listed in `tests/a11y_parity_gaps.txt`. The check
-(`tests/test_a11y_parity.py`, or `python3 tests/a11y_parity.py`) fails
-when index.html gains a message or command that is in neither, so a new
-feature is not missed:
-
-- add it to `accessible.js` (and its controls to `accessible.html`), or
-- run `python3 tests/a11y_parity.py --update` to list it as a known gap,
-  and add it to "Not on this page yet" above.
-
-It also says when a listed gap is covered and can come off the list.
 
 ## Testing a change
 
@@ -107,5 +93,10 @@ It also says when a listed gap is covered and can come off the list.
 - Try the change with a screen reader: NVDA with Firefox or Chrome on
   Windows, VoiceOver with Safari on a Mac. Move by headings (`H`), by form
   controls (`F`), and listen to what is spoken by itself.
-- An automated check (axe-core) catches missing labels and contrast, but not
-  whether the page makes sense spoken. Blind operators testing it does.
+- Run `python3 -m pytest tests/test_accessible_page.py tests/test_accessible_commands.py`.
+  The first drives the page in Chromium on a mock IC-7300 and audits it with
+  axe-core (it needs node, playwright-core, a Chromium and axe-core, and is
+  skipped without them); the second checks that every command the page sends
+  is in the server's capability table. axe-core catches missing labels and
+  contrast, but not whether the page makes sense spoken. Blind operators
+  testing it does.

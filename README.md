@@ -405,7 +405,7 @@ On a touch screen the operating controls change; a desktop keeps its five soft k
 
 ## Screen readers — the accessible page (server build)
 
-`https://<host>:8080/accessible.html` is a second page on the same server for blind and low-vision operators using a screen reader (NVDA, JAWS, VoiceOver). It drives the same radio with plain, labelled controls: frequency as text and a box to type one, tuning step, VFO A/B and split, mode and filter, transmit, receive audio and microphone, the main levels, the meters, and Shared Station sign-in and seat. Changes are spoken (frequency, mode, transmit and receive), and `Alt+Shift` shortcuts read the frequency and meters and key the radio; plain keys are left to the screen reader. The start screen of the standard page links to it. **[ACCESSIBILITY.md](ACCESSIBILITY.md)** has what it covers so far, what it does not yet, and how to keep it in step with new features.
+`https://<host>:8080/accessible.html` is a second page on the same server for blind and low-vision operators using a screen reader (NVDA, JAWS, VoiceOver). It drives the same radio with plain, labelled controls: frequency as text and a box to type one, tuning step, VFO A/B and split, mode and filter, transmit, receive audio and microphone, the main levels, the meters, and Shared Station sign-in and seat. Changes are spoken (frequency, mode, transmit and receive), and `Alt+Shift` shortcuts read the frequency and meters and key the radio; plain keys are left to the screen reader. The first Tab on the standard page's start screen is a link to it. **[ACCESSIBILITY.md](ACCESSIBILITY.md)** has what it covers so far, what it does not yet, and the rules for changing it.
 
 ---
 
