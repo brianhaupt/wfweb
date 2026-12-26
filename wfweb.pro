@@ -231,6 +231,24 @@ macx|win32 {
         $$RADE_DIR/src/rade_v2_ofdm.c \
         $$RADE_DIR/src/rade_tx_v2.c \
         $$RADE_DIR/src/rade_rx_v2.c
+    win32-msvc* {
+        # Two files need more than qmake's C rule gives MSVC, whose own C mode
+        # has no _Static_assert (rade_rx_v2.c) and which looks for "kiss_fft.h"
+        # next to every file up the include chain: Opus's freq.h, included
+        # from rade_speech.c, got RADE's.  Opus's, given first, wins by the
+        # include guard the two share.
+        RADE_C11_SOURCES = $$RADE_DIR/src/rade_speech.c $$RADE_DIR/src/rade_rx_v2.c
+        SOURCES -= $$RADE_C11_SOURCES
+        rade_c11.name = rade_c11
+        rade_c11.input = RADE_C11_SOURCES
+        rade_c11.dependency_type = TYPE_C
+        rade_c11.variable_out = OBJECTS
+        rade_c11.output = ${QMAKE_VAR_OBJECTS_DIR}${QMAKE_FILE_BASE}$${first(QMAKE_EXT_OBJ)}
+        rade_c11.commands = $$QMAKE_CC -c $(CFLAGS) $(INCPATH) /std:c11 \
+            /FI$$shell_quote($$OPUS_SRC/config.h) /FI$$shell_quote($$OPUS_SRC/celt/kiss_fft.h) \
+            /Fo${QMAKE_FILE_OUT} ${QMAKE_FILE_IN}
+        QMAKE_EXTRA_COMPILERS += rade_c11
+    }
     win32 {
         LIBS -= -lopus
         exists($$OPUS_MSVC_LIB): LIBS += $$OPUS_MSVC_LIB
