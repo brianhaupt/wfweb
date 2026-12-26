@@ -719,7 +719,9 @@ jobs:
       - name: Build custom Opus (MSVC)
         shell: cmd
         run: |
-          cmake -S resources\rade_c\build\build_opus-prefix\src\build_opus -B resources\rade_c\build\opus_msvc_build -DOPUS_DRED=ON -DOPUS_OSCE=ON -DBUILD_SHARED_LIBS=OFF -DOPUS_BUILD_PROGRAMS=OFF -DOPUS_BUILD_TESTING=OFF -A x64
+          rem ENABLE_OSCE_BWE: on in the config.h the RADE sources use
+          rem (--enable-osce), but OPUS_OSCE leaves it out; no option for it.
+          cmake -S resources\rade_c\build\build_opus-prefix\src\build_opus -B resources\rade_c\build\opus_msvc_build -DOPUS_DRED=ON -DOPUS_OSCE=ON -DBUILD_SHARED_LIBS=OFF -DOPUS_BUILD_PROGRAMS=OFF -DOPUS_BUILD_TESTING=OFF -DCMAKE_C_FLAGS="/DWIN32 /D_WINDOWS /DENABLE_OSCE_BWE=1" -A x64
           cmake --build resources\rade_c\build\opus_msvc_build --config Release
 
       - name: Build

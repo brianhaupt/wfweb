@@ -93,7 +93,7 @@ if exist "%RADAE_DIR%\src\rade_api.h" (
         :: Step 3: Build custom Opus with MSVC (static lib)
         echo --- MSVC Opus build --- >> %LOG%
         set OPUS_SRC=%RADAE_BUILD%\build_opus-prefix\src\build_opus
-        cmake -S "!OPUS_SRC!" -B "%RADAE_BUILD%\opus_msvc_build" -DOPUS_DRED=ON -DOPUS_OSCE=ON -DBUILD_SHARED_LIBS=OFF -DOPUS_BUILD_PROGRAMS=OFF -DOPUS_BUILD_TESTING=OFF -A x64 >> %LOG% 2>&1
+        cmake -S "!OPUS_SRC!" -B "%RADAE_BUILD%\opus_msvc_build" -DOPUS_DRED=ON -DOPUS_OSCE=ON -DBUILD_SHARED_LIBS=OFF -DOPUS_BUILD_PROGRAMS=OFF -DOPUS_BUILD_TESTING=OFF -DCMAKE_C_FLAGS="/DWIN32 /D_WINDOWS /DENABLE_OSCE_BWE=1" -A x64 >> %LOG% 2>&1
         if errorlevel 1 (
             echo ERROR: Opus MSVC cmake configure failed >> %LOG%
             echo EXIT:1 >> %LOG%
