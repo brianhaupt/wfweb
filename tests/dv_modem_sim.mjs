@@ -480,7 +480,9 @@ async function realChecks(dir, mode) {
     dv.addEventListener('statsUpdate', (e) => {
         const d = e.detail;
         if (d.sync !== sync) { sync = d.sync; ev.locks.push({ t: fedRx / RATE, event: sync ? 'lock' : 'lost' }); }
-        if (d.sync) { snrSum += d.snr; snrN++; offMax = Math.max(offMax, Math.abs(d.freqOffset)); }
+        // The estimate climbs from below 0 dB in the first seconds of a lock.
+        if (d.sync && fedRx / RATE - ev.locks[ev.locks.length - 1].t >= 3) { snrSum += d.snr; snrN++; }
+        if (d.sync) { offMax = Math.max(offMax, Math.abs(d.freqOffset)); }
     });
     dv.addEventListener('rxCallsign', (e) => ev.ids.push({ t: fedRx / RATE, call: e.detail.callsign, grid: e.detail.grid }));
     dv.addEventListener('txIdStatus', (e) => ev.idStatus.push(e.detail.sent));
@@ -533,14 +535,23 @@ async function realChecks(dir, mode) {
         dv.resetRx();
         const all = concat([signal, quiet]);
         const t = Date.now();
+        let waited = 0;
         for (let at = 0; at < all.length; at += CHUNK) {
             dv.processRx(all.subarray(at, Math.min(all.length, at + CHUNK)));
             fedRx += CHUNK;
-            if ((at / CHUNK) % 50 === 49) await drain();    // events get the time they belong to, within a second
+            if ((at / CHUNK) % 50 === 49) {
+                await drain();      // events get the time they belong to, within a second
+                // The worker reports stats at most every 200 ms of clock
+                // time, and a fast machine decodes the whole over in 300:
+                // the average was two reports, one of them the lock's.
+                const w = Date.now();
+                await new Promise((resolve) => setTimeout(resolve, 210));
+                waited += Date.now() - w;
+            }
         }
         await drain();
         return {
-            cpuPerSecond: (Date.now() - t) / 1000 / (all.length / RATE),
+            cpuPerSecond: (Date.now() - t - waited) / 1000 / (all.length / RATE),
             events: ev.locks.slice(), ids: ev.ids.slice(),
             speechSeconds: concat(ev.speech).length / RATE,
             snrDb: snrN ? snrSum / snrN : 0, offsetMaxHz: offMax, lockedAtEnd: sync,

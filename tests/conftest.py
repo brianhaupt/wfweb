@@ -99,7 +99,7 @@ def _wait_for_connected(url: str, timeout: float = 15.0) -> bool:
                 info = data.get("info", data)
                 if info.get("connected", False):
                     return True
-        except (requests.ConnectionError, requests.JSONDecodeError):
+        except (requests.ConnectionError, requests.Timeout, requests.JSONDecodeError):
             pass
         time.sleep(0.3)
     return False
@@ -235,7 +235,7 @@ def _wait_for_cache(status_url: str, timeout: float = 30.0) -> bool:
                         and isinstance(data.get("mode"), str)
                         and data["mode"]):
                     return True
-        except (requests.ConnectionError, requests.JSONDecodeError):
+        except (requests.ConnectionError, requests.Timeout, requests.JSONDecodeError):
             pass
         time.sleep(0.3)
     return False

@@ -695,7 +695,9 @@ jobs:
           pacman -S --noconfirm autoconf automake libtool make patch gcc cmake
           cd "$GITHUB_WORKSPACE/resources/rade_c"
           mkdir -p build && cd build
-          cmake -DCMAKE_BUILD_TYPE=Release ..
+          # MSYS2's cmake generates for Ninja by default; Opus is built with
+          # $(MAKE) (as in build-rade-opus.sh).
+          cmake -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release ..
           # Only the Opus tree is wanted from here (downloaded, patched for
           # RADE V2, configured); MSVC builds it below and wfweb.pro compiles
           # the RADE sources itself.

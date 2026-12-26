@@ -238,7 +238,10 @@ def test_set_powerstat_through_a_rig_server(tmp_path):
             env=dict(os.environ, HOME=str(client_home), WFWEB_NO_TUI="1"))
         rest = f"http://127.0.0.1:{web_port + 1}/api/v1/radio"
         assert _wait_for_connected(f"{rest}/info", timeout=30) and _wait_for_cache(f"{rest}/status"), \
-            "the client did not connect through the rig server"
+            "the client did not connect through the rig server" + "".join(
+                f"\n--- {home.name} log ---\n" + "\n".join(
+                    (home / "wfweb.log").read_text(errors="replace").splitlines()[-60:])
+                for home in (client_home, server_home) if (home / "wfweb.log").exists())
 
         assert _rigctl(port, "\\set_powerstat 0") == ["RPRT 0"]
         assert _wait(lambda: not mock.powered, 5), "the rig behind the server got no 18 00"
